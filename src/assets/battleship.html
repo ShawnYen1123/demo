@@ -1028,8 +1028,8 @@
     }
 
     .difficulty-options button,
-    .difficulty-options button:nth-child(1),
-    .difficulty-options button:nth-child(3) {
+    .difficulty-options button:nth-child(1):not([aria-pressed="true"]),
+    .difficulty-options button:nth-child(3):not([aria-pressed="true"]) {
       border-color: #2A4B61;
       background: linear-gradient(145deg, #142B3D, #102333);
       color: #D1E3EF;
