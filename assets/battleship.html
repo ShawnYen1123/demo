@@ -1,0 +1,2565 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>海戰棋 Battleship</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #FFF7F2;
+      --panel: #FFFFFF;
+      --grid: #D7E4EF;
+      --text: #3D4961;
+      --muted: #7E8DA5;
+      --ship: #B9DDF2;
+      --ship-edge: #78B8DC;
+      --hit: #E96F70;
+      --sunk: #C94C77;
+      --miss: #8299A8;
+      --accent: #77C9BE;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      min-width: 320px;
+      overflow-x: hidden;
+      overflow-anchor: none;
+      scrollbar-gutter: stable;
+      background:
+        radial-gradient(ellipse at 8% 2%, #FFE7DE 0, transparent 26rem),
+        radial-gradient(ellipse at 96% 28%, #E6F5F2 0, transparent 24rem),
+        var(--bg);
+    }
+
+    body {
+      margin: 0;
+      overflow-x: hidden;
+      background:
+        radial-gradient(ellipse at 9% 0%, #FFE7DE 0, transparent 26rem),
+        radial-gradient(ellipse at 94% 24%, #E6F5F2 0, transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font-family: "Nunito", "Arial Rounded MT Bold", "Trebuchet MS", "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", ui-rounded, system-ui, sans-serif;
+    }
+
+    button {
+      min-height: 40px;
+      border: 1px solid var(--grid);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      background: #FFFFFF;
+      color: var(--text);
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 3px 0 #d9e2ec;
+      transition: transform 100ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+    }
+
+    .app-shell {
+      width: min(1120px, 100%);
+      margin: 0 auto;
+      padding: 24px 20px 36px;
+    }
+
+    .site-header {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      margin-bottom: 18px;
+      border: 1px solid #F1DCD8;
+      border-radius: 24px;
+      padding: 22px 26px;
+      background: linear-gradient(115deg, #FFFEFC 0%, #FFF2EE 58%, #EFFAF7 100%);
+      box-shadow: 0 12px 30px #72544b12;
+    }
+
+    .site-header::before,
+    .site-header::after {
+      position: absolute;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .site-header::before {
+      top: -72px;
+      right: 34px;
+      width: 190px;
+      height: 190px;
+      border: 20px solid #FFFFFF66;
+      border-radius: 50%;
+      background: #DDF2EB88;
+      box-shadow: 0 0 0 22px #FFFFFF30;
+    }
+
+    .site-header::after {
+      top: 31px;
+      right: 118px;
+      color: #E4A9A1;
+      content: "✦";
+      font-size: 1.65rem;
+      transform: rotate(12deg);
+    }
+
+    .site-header > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #B27E78;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 7px;
+      font-size: clamp(1.55rem, 3vw, 2.15rem);
+      letter-spacing: 0.025em;
+      color: #536785;
+      text-shadow: 0 2px #FFFFFF;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.6;
+      max-width: 720px;
+    }
+
+    .status-message {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      margin: 0 0 14px;
+      border: 1px solid #F3D9BB;
+      border-radius: var(--radius);
+      border-left: 4px solid #E9B56E;
+      padding: 12px 15px;
+      background: linear-gradient(100deg, #FFF1D8, #FFF9EF);
+      color: var(--text);
+      box-shadow: 0 5px 16px #75553d12;
+      font-weight: 700;
+      line-height: 1.5;
+      display: flex;
+      min-height: 58px;
+      align-items: center;
+    }
+
+    .control-panel,
+    .board-card,
+    .battle-log {
+      border: 1px solid var(--grid);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: 0 8px 24px #50647b12;
+    }
+
+    .control-panel {
+      display: grid;
+      gap: 13px;
+      margin-bottom: 18px;
+      border-radius: 20px;
+      padding: 17px;
+      background: linear-gradient(135deg, #FFFFFF, #FFFCFA);
+    }
+
+    .control-row,
+    .difficulty-row,
+    .difficulty-options {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sound-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px;
+      border-top: 1px dashed #E5E7EB;
+      padding-top: 11px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .sound-row button {
+      min-width: 116px;
+    }
+
+    .sound-row button[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: #E4F7F1;
+      color: #347C75;
+    }
+
+    .control-row .primary {
+      border-color: #E49A9C;
+      background: linear-gradient(135deg, #F8B5B1, #F5A5A5);
+      color: #6F3E4B;
+      box-shadow: 0 3px 0 #E3A0A1;
+    }
+
+    #rotateBtn {
+      border-color: #D7D5EF;
+      background: linear-gradient(135deg, #FFFFFF, #F2F0FF);
+    }
+
+    #randomBtn {
+      border-color: #C6E5DB;
+      background: linear-gradient(135deg, #FFFFFF, #ECF9F3);
+    }
+
+    #resetBtn {
+      border-color: #E1D9EF;
+      background: linear-gradient(135deg, #FFFFFF, #F7F2FC);
+    }
+
+    #startBtn {
+      min-width: 142px;
+    }
+
+    .difficulty-label {
+      margin-right: 2px;
+      font-weight: 700;
+    }
+
+    .difficulty-options button {
+      min-width: 76px;
+    }
+
+    .difficulty-options button[aria-pressed="true"] {
+      border-color: #68BDB2;
+      background: #E4F7F1;
+      color: #347C75;
+      box-shadow: inset 0 0 0 1px #77c9be66, 0 3px 0 #c9e8df;
+    }
+
+    .opponent-description {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .boards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      gap: 18px;
+    }
+
+    .board-card {
+      min-width: 0;
+      padding: 14px;
+    }
+
+    .board-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .board-heading h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .board-state {
+      border: 1px solid #D9E5EF;
+      border-radius: 999px;
+      padding: 4px 9px;
+      background: #F3F8FC;
+      color: #657B94;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .opponent-waiting {
+      color: #B66A36;
+      font-size: 0.8rem;
+      font-weight: 750;
+    }
+
+    .board-frame {
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: 24px repeat(8, minmax(0, 1fr));
+      gap: 3px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .board-grid:focus {
+      outline: none;
+    }
+
+    .axis-label,
+    .axis-corner {
+      display: grid;
+      min-width: 0;
+      min-height: 18px;
+      place-items: center;
+      color: var(--muted);
+      font-size: 0.73rem;
+      user-select: none;
+    }
+
+    .board-cell {
+      position: relative;
+      display: grid;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      aspect-ratio: 1 / 1;
+      place-items: center;
+      overflow: hidden;
+      border: 1px solid var(--grid);
+      border-radius: 8px;
+      padding: 0;
+      background: #EFF8FB;
+      color: var(--text);
+      line-height: 1;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: inset 0 1px 2px #ffffffcc;
+    }
+
+    .board-cell .symbol {
+      z-index: 1;
+      font-size: clamp(0.72rem, 2.3vw, 1rem);
+      font-weight: 850;
+      pointer-events: none;
+    }
+
+    .board-cell.ship {
+      border-color: var(--ship-edge);
+      background: var(--ship);
+      color: #427FA1;
+      box-shadow: inset 0 0 0 1px #ffffff88, 0 2px 4px #4b91b322;
+    }
+
+    .board-cell.hit {
+      border-color: #E98983;
+      background: #FFE3DE;
+      color: var(--hit);
+    }
+
+    .board-cell.miss {
+      background: #F0F4F6;
+      color: var(--miss);
+    }
+
+    .board-cell.auto-miss {
+      border-style: dashed;
+      background: #F4F7F7;
+      color: #8A9DA5;
+    }
+
+    .board-cell.sunk {
+      border-color: var(--sunk);
+      background: repeating-linear-gradient(135deg, #F5B6C7 0 6px, #F9D2DB 6px 12px);
+      color: #8E3151;
+      box-shadow: inset 0 0 0 1px #ffffffaa;
+    }
+
+    .board-cell.last-ai-shot {
+      z-index: 2;
+      outline: 2px solid #F0B84D;
+      outline-offset: -2px;
+      animation: impact 700ms ease-out 1;
+    }
+
+    .board-cell.preview-valid {
+      border-color: #63B9A1;
+      background: #C9F0DF;
+      box-shadow: inset 0 0 0 2px #63b9a066;
+    }
+
+    .board-cell.preview-invalid {
+      border-color: #E77C76;
+      background: #FFD5D0;
+      box-shadow: inset 0 0 0 2px #e77c7666;
+    }
+
+    .board-cell.invalid-tap {
+      animation: invalid-tap 380ms ease-out 1;
+    }
+
+    .board-cell.clickable {
+      cursor: crosshair;
+    }
+
+    .board-cell:disabled {
+      opacity: 1;
+    }
+
+    .board-cell:disabled.clickable {
+      cursor: default;
+    }
+
+    @keyframes impact {
+      0% { transform: scale(0.88); }
+      55% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes invalid-tap {
+      0%, 100% { outline: 1px solid transparent; }
+      40% { outline: 2px solid #E63946; outline-offset: -2px; }
+    }
+
+    .fleet-status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .fleet-chip {
+      border: 1px solid #D9E5EF;
+      border-radius: 999px;
+      padding: 5px 9px;
+      background: #F5F9FC;
+      color: #657B94;
+      font-size: 0.78rem;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .fleet-chip.selected {
+      border-color: var(--accent);
+      background: #E4F7F1;
+      color: #347C75;
+    }
+
+    .fleet-chip.sunk-chip {
+      border-color: #D78AA1;
+      background: #FCE7ED;
+      color: #9B5369;
+      text-decoration: line-through;
+    }
+
+    button.fleet-chip {
+      min-height: 34px;
+      cursor: pointer;
+    }
+
+    .battle-log {
+      margin-top: 18px;
+      padding: 14px;
+    }
+
+    .battle-log h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+
+    .log-list {
+      display: flex;
+      max-height: 200px;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      scrollbar-color: #C6D8E6 #F2F7FA;
+    }
+
+    .log-entry {
+      border-left: 3px solid var(--muted);
+      border-radius: 2px;
+      padding: 6px 9px;
+      background: #F7FAFC;
+      color: #52657B;
+      font-size: 0.86rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .log-entry.player {
+      border-left-color: var(--hit);
+      color: #A74E53;
+    }
+
+    .log-entry.ai {
+      border-left-color: #A992D8;
+      color: #6E5B9B;
+    }
+
+    .log-entry.sys {
+      border-left-color: var(--accent);
+      color: #397B73;
+    }
+
+    .control-panel {
+      gap: 14px;
+      border-radius: 20px;
+      padding: 18px;
+      background: linear-gradient(135deg, #FFFFFF, #FFFCFA);
+      box-shadow: 0 12px 28px #53677d14;
+    }
+
+    .control-row {
+      gap: 10px;
+    }
+
+    .control-row button {
+      min-height: 44px;
+    }
+
+    .sound-row,
+    .difficulty-row {
+      border-top: 1px dashed #E5E7EB;
+      padding-top: 12px;
+    }
+
+    .difficulty-label {
+      color: #566984;
+    }
+
+    .difficulty-options button {
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 0 #E4E9EF;
+    }
+
+    .difficulty-options button:nth-child(1) {
+      background: linear-gradient(135deg, #FFFFFF, #FFF4E8);
+    }
+
+    .difficulty-options button:nth-child(3) {
+      background: linear-gradient(135deg, #FFFFFF, #F2F0FF);
+    }
+
+    .difficulty-options button[aria-pressed="true"] {
+      border-color: #68BDB2;
+      background: #E4F7F1;
+      color: #347C75;
+      box-shadow: inset 0 0 0 1px #77c9be66, 0 3px 0 #C9E8DF;
+    }
+
+    .opponent-description {
+      border-left: 2px solid #B9DED4;
+      padding-left: 9px;
+    }
+
+    .boards {
+      gap: 20px;
+    }
+
+    .board-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 21px;
+      padding: 19px 16px 16px;
+      background: linear-gradient(160deg, #FFFFFF 15%, #FCFEFF 100%);
+      box-shadow: 0 12px 28px #53677d14;
+    }
+
+    .board-card::before {
+      position: absolute;
+      top: 0;
+      right: 18px;
+      left: 18px;
+      height: 4px;
+      border-radius: 0 0 8px 8px;
+      background: linear-gradient(90deg, #F6C4B8, #E8CFF2, #A9DDD0);
+      content: "";
+    }
+
+    .board-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "title state"
+        "waiting waiting";
+      align-items: center;
+      gap: 5px 8px;
+      min-height: 50px;
+      margin-bottom: 14px;
+    }
+
+    .board-heading h2 {
+      grid-area: title;
+    }
+
+    .board-heading h2,
+    .battle-log h2 {
+      color: #526783;
+      font-size: 1.08rem;
+      letter-spacing: 0.01em;
+    }
+
+    .board-state {
+      grid-area: state;
+      justify-self: end;
+    }
+
+    .opponent-waiting {
+      display: inline-flex;
+      grid-area: waiting;
+      min-height: 1.2em;
+      align-items: center;
+      justify-self: end;
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #FFF3DE;
+      color: #B66A36;
+      font-size: 0.8rem;
+      font-weight: 750;
+      visibility: hidden;
+    }
+
+    .board-frame {
+      max-width: 420px;
+      border: 1px solid #E6EEF4;
+      border-radius: 16px;
+      padding: 9px;
+      background: linear-gradient(145deg, #FAFDFF, #F2F8FC);
+      box-shadow: inset 0 1px 3px #FFFFFF, 0 3px 8px #586d8010;
+    }
+
+    .board-grid {
+      gap: 4px;
+    }
+
+    .board-cell {
+      border-radius: 9px;
+      background: linear-gradient(145deg, #F8FDFF, #EAF5F8);
+      transition: transform 110ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .board-cell.ship {
+      background: linear-gradient(145deg, #D0EBF8, #A9D2ED);
+    }
+
+    .board-cell.hit {
+      background: linear-gradient(145deg, #FFF0E8, #FFD8D1);
+    }
+
+    .board-cell.miss,
+    .board-cell.auto-miss {
+      background: linear-gradient(145deg, #F6F8F9, #EAF0F2);
+    }
+
+    .board-cell.sunk {
+      background: repeating-linear-gradient(135deg, #F4B5C6 0 6px, #F9D7E0 6px 12px);
+    }
+
+    .fleet-status {
+      border-top: 1px dashed #E5EAF0;
+      padding-top: 12px;
+    }
+
+    .fleet-chip {
+      background: linear-gradient(135deg, #FFFFFF, #F4F8FB);
+    }
+
+    .fleet-chip.selected {
+      box-shadow: inset 0 0 0 1px #77c9be66, 0 2px 0 #C9E8DF;
+    }
+
+    .battle-log {
+      overflow: hidden;
+      border-radius: 20px;
+      padding: 17px;
+      background: linear-gradient(145deg, #FFFFFF, #FCFEFF);
+      box-shadow: 0 12px 28px #53677d14;
+    }
+
+    .log-entry {
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+
+    @media (hover: hover) {
+      button:not(:disabled):hover {
+        border-color: #AFC7D9;
+        background-color: #F5FAFD;
+        box-shadow: 0 2px 0 #d9e2ec;
+      }
+
+      .board-cell.clickable:hover {
+        transform: translateY(-1px);
+        border-color: #72BFC7;
+        background-color: #DDF3F3;
+        box-shadow: 0 3px 8px #72bfc733;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .app-shell {
+        padding: 14px 12px 24px;
+      }
+
+      .site-header {
+        margin-bottom: 12px;
+        border-radius: 20px;
+        padding: 17px 18px;
+      }
+
+      .site-header::before {
+        top: -82px;
+        right: -42px;
+        width: 150px;
+        height: 150px;
+      }
+
+      .site-header::after {
+        top: 24px;
+        right: 76px;
+        font-size: 1.3rem;
+      }
+
+      h1 {
+        font-size: 1.42rem;
+        max-width: 90%;
+      }
+
+      .subtitle {
+        font-size: 0.78rem;
+      }
+
+      .status-message {
+        margin-bottom: 10px;
+        min-height: 78px;
+        padding: 9px 12px;
+        background: linear-gradient(100deg, #FFF1D8, #FFF9EF);
+        line-height: 1.4;
+      }
+
+      .control-panel {
+        gap: 11px;
+        margin-bottom: 12px;
+        padding: 11px;
+      }
+
+      .control-row {
+        gap: 7px;
+      }
+
+      .control-row button {
+        flex: 1 1 42%;
+        padding: 8px 9px;
+        font-size: 0.88rem;
+      }
+
+      .control-row .primary {
+        flex-basis: 42%;
+        min-height: 46px;
+        font-size: 1rem;
+      }
+
+      .difficulty-row {
+        align-items: flex-start;
+      }
+
+      .difficulty-label {
+        width: 100%;
+      }
+
+      .difficulty-options {
+        width: 100%;
+      }
+
+      .difficulty-options button {
+        flex: 1;
+      }
+
+      .opponent-description {
+        font-size: 0.82rem;
+      }
+
+      .boards {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .board-card {
+        width: 100%;
+        border-radius: 18px;
+        padding: 16px 11px 12px;
+      }
+
+      .app-shell.phase-battle .board-card.enemy,
+      .app-shell.phase-gameover .board-card.enemy {
+        order: -1;
+      }
+
+      .board-heading {
+        margin-bottom: 9px;
+      }
+
+      .board-heading h2 {
+        font-size: 0.98rem;
+      }
+
+      .board-frame {
+        max-width: 420px;
+        padding: 7px;
+      }
+
+      .board-grid {
+        grid-template-columns: 22px repeat(8, minmax(0, 1fr));
+        gap: 3px;
+      }
+
+      .axis-label,
+      .axis-corner {
+        font-size: clamp(0.62rem, 2.5vw, 0.72rem);
+      }
+
+      .board-cell .symbol {
+        font-size: clamp(0.68rem, 3.1vw, 0.95rem);
+      }
+
+      .board-cell {
+        border-radius: 7px;
+      }
+
+      .fleet-status {
+        gap: 5px;
+        margin-top: 10px;
+      }
+
+      .fleet-chip {
+        padding: 5px 8px;
+        font-size: 0.73rem;
+      }
+
+      button.fleet-chip {
+        min-height: 40px;
+      }
+
+      .battle-log {
+        margin-top: 12px;
+        padding: 11px;
+      }
+
+      .log-list {
+        max-height: 140px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    :root {
+      color-scheme: dark;
+      --bg: #071522;
+      --panel: #0D1D2B;
+      --grid: #23465D;
+      --text: #E7F2FA;
+      --muted: #8AA6B8;
+      --ship: #1C5270;
+      --ship-edge: #50BDD1;
+      --hit: #FF765F;
+      --sunk: #C93652;
+      --miss: #7391A1;
+      --accent: #56D8C8;
+      --radius: 12px;
+    }
+
+    html {
+      background:
+        radial-gradient(ellipse at 50% -18%, #17435A 0, transparent 38rem),
+        radial-gradient(ellipse at 100% 52%, #0E3940AA 0, transparent 34rem),
+        var(--bg);
+    }
+
+    body {
+      background:
+        radial-gradient(ellipse at 12% 0%, #0D3043 0, transparent 34rem),
+        radial-gradient(ellipse at 86% 76%, #0B3138AA 0, transparent 32rem),
+        var(--bg);
+      color: var(--text);
+      font-family: "Nunito", "Arial Rounded MT Bold", "Trebuchet MS", "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", ui-rounded, system-ui, sans-serif;
+    }
+
+    .site-header {
+      margin-bottom: 18px;
+      border: 1px solid #28546A;
+      border-radius: 18px;
+      padding: 22px 26px;
+      background: linear-gradient(118deg, #0C1D2D 0%, #103047 55%, #10373A 100%);
+      box-shadow: 0 16px 38px #00000045, inset 0 1px #C5F8FF0D;
+    }
+
+    .site-header::before {
+      top: -72px;
+      right: 28px;
+      width: 190px;
+      height: 190px;
+      border: 1px solid #6CE6D822;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, #61E5D112 0 24%, transparent 25% 48%, #61E5D10D 49% 50%, transparent 51%);
+      box-shadow: 0 0 0 18px #65DCD30A, 0 0 0 38px #65DCD306;
+    }
+
+    .site-header::after {
+      display: none;
+    }
+
+    .eyebrow {
+      color: #71D6CC;
+    }
+
+    h1 {
+      color: var(--text);
+      text-shadow: none;
+      letter-spacing: 0.045em;
+    }
+
+    h1,
+    .board-heading h2,
+    .battle-log h2 {
+      font-family: "Nunito", "Arial Rounded MT Bold", "Trebuchet MS", "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", ui-rounded, system-ui, sans-serif;
+    }
+
+    .subtitle {
+      color: #9AB5C6;
+    }
+
+    .status-message {
+      border-color: #28536A;
+      border-left: 4px solid #56D8C8;
+      background: linear-gradient(105deg, #102B3D, #10343A 72%, #122C3C);
+      color: #E5F8F5;
+      box-shadow: 0 8px 24px #00000035, inset 0 1px #BDF9F00D;
+    }
+
+    .control-panel,
+    .board-card,
+    .battle-log {
+      border-color: #1E4056;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #0F2232, #0B1A28 74%, #0D1F2D);
+      box-shadow: 0 14px 34px #00000042, inset 0 1px #C2EDFF08;
+    }
+
+    button {
+      border-color: #2A5067;
+      background: linear-gradient(145deg, #183549, #12293A);
+      color: #E3F0F8;
+      box-shadow: 0 3px 0 #07111A;
+    }
+
+    .control-row .primary {
+      border-color: #4BC6B8;
+      background: linear-gradient(135deg, #19746F, #175578 62%, #183E62);
+      color: #E8FFFB;
+      box-shadow: 0 3px 0 #082733, 0 0 16px #36BDB333;
+    }
+
+    #rotateBtn,
+    #randomBtn,
+    #resetBtn {
+      border-color: #2A5067;
+      background: linear-gradient(145deg, #183549, #12293A);
+      color: #D9EAF5;
+    }
+
+    .sound-row {
+      border-top-color: #203F54;
+      color: #8AA6B8;
+    }
+
+    .sound-row button[aria-pressed="true"],
+    .difficulty-options button[aria-pressed="true"],
+    .fleet-chip.selected {
+      border-color: #55DCCB;
+      background: linear-gradient(135deg, #18535A, #163C56);
+      color: #B5FFF0;
+      box-shadow: inset 0 0 0 1px #61E5D144, 0 3px 0 #082733, 0 0 12px #2CCBB533;
+    }
+
+    .difficulty-row {
+      border-top-color: #203F54;
+    }
+
+    .difficulty-label,
+    .board-heading h2,
+    .battle-log h2 {
+      color: #D6EAF6;
+    }
+
+    .difficulty-options button,
+    .difficulty-options button:nth-child(1),
+    .difficulty-options button:nth-child(3) {
+      border-color: #2A4B61;
+      background: linear-gradient(145deg, #142B3D, #102333);
+      color: #D1E3EF;
+      box-shadow: none;
+    }
+
+    .opponent-description {
+      border-left-color: #3E9F98;
+      color: #8AA6B8;
+    }
+
+    .board-card::before {
+      right: 22px;
+      left: 22px;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #56D8C8AA 28%, #39AFCB88 72%, transparent);
+      box-shadow: 0 0 10px #43D8CC44;
+    }
+
+    .board-state {
+      border-color: #2A5067;
+      background: #122B3D;
+      color: #B5D2E2;
+    }
+
+    .opponent-waiting {
+      background: #3B3020;
+      color: #FFD28B;
+    }
+
+    .board-frame {
+      border-color: #21475E;
+      border-radius: 12px;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 0 23%, #44D5DB10 23.3% 23.6%, transparent 24% 48%, #44D5DB08 48.3% 48.6%, transparent 49%),
+        linear-gradient(145deg, #091824, #0D2536 58%, #0A1D2D);
+      box-shadow: inset 0 1px 7px #0000005C, 0 4px 12px #0000002B;
+    }
+
+    .board-grid {
+      gap: 4px;
+    }
+
+    .board-cell {
+      border-color: #204A62;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #112B3D, #0A1C2B 62%, #0D2333);
+      color: #E4F2FA;
+      box-shadow: inset 0 1px 4px #8CDFFF10, inset 0 -2px #02091333;
+    }
+
+    .board-cell.ship {
+      border-color: #52D3E5;
+      background: linear-gradient(155deg, #246B87 0%, #174B69 48%, #10364F 100%);
+      color: #B9F2FF;
+      box-shadow: inset 0 1px #B9F7FF44, inset 0 -3px #061C2B88, 0 0 12px #27A8CB30;
+    }
+
+    .board-cell.hit {
+      border-color: #FF8967;
+      background: linear-gradient(145deg, #773D36 0%, #4B2C35 60%, #332331 100%);
+      color: #FF9078;
+      box-shadow: inset 0 1px #FFC3A344, inset 0 -3px #24162188, 0 0 12px #FF765B33;
+    }
+
+    .board-cell.miss {
+      border-color: #29485A;
+      background: linear-gradient(145deg, #172B37, #12232F);
+      color: #7692A1;
+    }
+
+    .board-cell.auto-miss {
+      border-color: #203C4A;
+      border-style: solid;
+      background: linear-gradient(145deg, #11242E, #0D1E29);
+      color: #91C4D2;
+    }
+
+    .board-cell.auto-miss .symbol {
+      color: #A8D9E5;
+      font-size: clamp(0.9rem, 3.6vw, 1.15rem);
+      font-weight: 900;
+      text-shadow: 0 0 8px #56D8C866;
+    }
+
+    .board-cell.sunk {
+      border-color: #F15A79;
+      background: repeating-linear-gradient(135deg, #762A46 0 6px, #45213C 6px 12px);
+      color: #FFE2E9;
+      box-shadow: inset 0 1px #FFC1D344, inset 0 -3px #25132188, 0 0 14px #D9476844;
+    }
+
+    .board-cell.last-ai-shot {
+      outline-color: #FFD66E;
+      box-shadow: 0 0 0 2px #FFD66E44, 0 0 14px #FFD66E55;
+    }
+
+    .board-cell.preview-valid {
+      border-color: #72F4C5;
+      background: linear-gradient(145deg, #176C5A, #10453F);
+      box-shadow: inset 0 0 0 2px #72F4C566, 0 0 14px #66E0B855;
+    }
+
+    .board-cell.preview-invalid {
+      border-color: #FF897A;
+      background: linear-gradient(145deg, #6D2C38, #412231);
+      box-shadow: inset 0 0 0 2px #FF897A66, 0 0 12px #FF897A33;
+    }
+
+    .fleet-status {
+      border-top-color: #203F54;
+    }
+
+    .fleet-chip {
+      border-color: #2A4B61;
+      background: linear-gradient(145deg, #142B3D, #102333);
+      color: #BDD3E1;
+    }
+
+    .fleet-chip.sunk-chip {
+      border-color: #71364B;
+      background: #321F2D;
+      color: #C78C9F;
+    }
+
+    .log-list {
+      scrollbar-color: #31556C #0A1722;
+    }
+
+    .log-entry {
+      background: #0A1824;
+      color: #B8CEDC;
+    }
+
+    .log-entry.player {
+      border-left-color: #FF765B;
+      color: #FFB5A5;
+    }
+
+    .log-entry.ai {
+      border-left-color: #A995E8;
+      color: #C8BDF1;
+    }
+
+    .log-entry.sys {
+      border-left-color: #55D6C8;
+      color: #9AE5DC;
+    }
+
+    .result-banner[hidden] {
+      display: none;
+    }
+
+    .result-banner:not([hidden]) {
+      position: relative;
+      display: block;
+      width: min(620px, 100%);
+      margin: 0 auto 14px;
+      overflow: hidden;
+      border: 1px solid #E8CA72;
+      border-radius: 18px;
+      background: linear-gradient(115deg, #17384B, #0C1D2D 72%, #15343D);
+      box-shadow: 0 0 0 1px #FFD66E22, 0 10px 28px #0000003D, 0 0 24px #E5BE4D1C, inset 0 1px #FFF4C833;
+      animation: victory-banner-in 600ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+    }
+
+    .result-banner::before,
+    .result-banner::after {
+      position: absolute;
+      content: "";
+      pointer-events: none;
+    }
+
+    .result-banner::before {
+      inset: 0;
+      background:
+        radial-gradient(circle at 8% 18%, #FFD66E 0 2px, transparent 3px),
+        radial-gradient(circle at 38% 82%, #56D8C8 0 2px, transparent 3px),
+        radial-gradient(circle at 72% 15%, #E9F8FF 0 2px, transparent 3px),
+        radial-gradient(circle at 94% 72%, #FFD66E 0 2px, transparent 3px);
+      animation: victory-confetti 1.8s ease-out both;
+    }
+
+    .result-banner::after {
+      top: -30px;
+      right: -24px;
+      width: 120px;
+      height: 120px;
+      border: 1px solid #FFD66E55;
+      border-radius: 50%;
+      box-shadow: 0 0 0 12px #FFD66E10, 0 0 0 28px #56D8C808;
+      animation: victory-ring 1.8s ease-out both;
+    }
+
+    .result-card {
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr);
+      grid-template-areas: "mark kicker" "mark title" "mark caption";
+      align-items: center;
+      justify-items: start;
+      gap: 2px 16px;
+      padding: 16px 20px;
+      text-align: left;
+    }
+
+    .result-kicker {
+      grid-area: kicker;
+      color: #77E4D7;
+      font-size: 0.76rem;
+      font-weight: 850;
+      letter-spacing: 0.16em;
+    }
+
+    .result-mark {
+      grid-area: mark;
+      display: grid;
+      width: 54px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid #E8CA72AA;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 35%, #39727A, #143346 70%);
+      color: #FFE79A;
+      font-size: 1.6rem;
+      box-shadow: 0 0 24px #FFD66E38, inset 0 1px #FFF3C833;
+      animation: victory-mark-pulse 1.4s ease-in-out infinite alternate;
+    }
+
+    .result-card strong {
+      grid-area: title;
+      color: #FFE8A1;
+      font-size: clamp(1.7rem, 6vw, 2.45rem);
+      line-height: 1.1;
+      letter-spacing: 0.08em;
+      text-shadow: 0 0 18px #FFD66E55;
+    }
+
+    .result-caption {
+      grid-area: caption;
+      color: #B7D0DF;
+      font-size: 0.88rem;
+      letter-spacing: 0.08em;
+    }
+
+    .app-shell.is-victory .status-message {
+      border-color: #B89B51;
+      border-left-color: #FFD66E;
+      background: linear-gradient(100deg, #1B3B4D, #173A42 70%, #1B3441);
+      color: #FFEAB0;
+      box-shadow: 0 0 22px #E5BE4D22, inset 0 1px #FFF2C41A;
+    }
+
+    .app-shell.is-defeat .status-message {
+      border-color: #9B4652;
+      border-left-color: #FF766F;
+      background: linear-gradient(100deg, #3B2633, #30222F 72%, #252139);
+      color: #FFD5D4;
+      box-shadow: 0 0 22px #FF5C6822, inset 0 1px #FFDADA0D;
+    }
+
+    .result-banner.is-defeat {
+      border-color: #C65B62;
+      background: linear-gradient(115deg, #3A2633, #211F31 72%, #332431);
+      box-shadow: 0 0 0 1px #FF766F22, 0 10px 24px #0000003D, 0 0 20px #FF5C6818, inset 0 1px #FFDADA22;
+    }
+
+    .result-banner.is-defeat::before {
+      background:
+        radial-gradient(circle at 8% 18%, #FF8A7B 0 2px, transparent 3px),
+        radial-gradient(circle at 38% 82%, #D98C91 0 2px, transparent 3px),
+        radial-gradient(circle at 72% 15%, #FFD0C8 0 2px, transparent 3px),
+        radial-gradient(circle at 94% 72%, #FF8A7B 0 2px, transparent 3px);
+    }
+
+    .result-banner.is-defeat::after {
+      border-color: #FF8A7B55;
+      box-shadow: 0 0 0 12px #FF766F10, 0 0 0 28px #FF766F08;
+    }
+
+    .result-banner.is-defeat .result-kicker {
+      color: #FF9B91;
+    }
+
+    .result-banner.is-defeat .result-mark {
+      border-color: #FF8A7B88;
+      background: radial-gradient(circle at 50% 35%, #713C4B, #302238 70%);
+      color: #FFD5C8;
+      box-shadow: 0 0 22px #FF766F2B, inset 0 1px #FFDADA22;
+    }
+
+    .result-banner.is-defeat .result-card strong {
+      color: #FFD3CE;
+      text-shadow: 0 0 18px #FF766F44;
+    }
+
+    .result-banner.is-defeat .result-caption {
+      color: #D5B6BF;
+    }
+
+    .app-shell.is-victory .board-card.enemy {
+      border-color: #A98D4D;
+      box-shadow: 0 0 28px #E5BE4D22, 0 14px 34px #00000042, inset 0 1px #FFEBA20D;
+    }
+
+    .app-shell.is-victory .board-card.enemy::before {
+      background: linear-gradient(90deg, transparent, #FFD66E 28%, #FFF0B7 50%, #FFD66E 72%, transparent);
+      box-shadow: 0 0 14px #FFD66E88;
+    }
+
+    .app-shell.is-victory .board-card.enemy .board-cell.sunk {
+      border-color: #FFD66E;
+      box-shadow: 0 0 12px #FFD66E44, inset 0 1px #FFF1BB55, inset 0 -3px #25132188;
+    }
+
+    @keyframes victory-banner-in {
+      0% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+      70% { opacity: 1; transform: translateY(1px) scale(1.005); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes victory-confetti {
+      0% { opacity: 0; transform: translateY(18px) scale(0.8); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-12px) scale(1.08); }
+    }
+
+    @keyframes victory-ring {
+      0% { opacity: 0; transform: scale(0.45); }
+      25% { opacity: 0.9; }
+      100% { opacity: 0; transform: scale(1.25); }
+    }
+
+    @keyframes victory-mark-pulse {
+      from { transform: scale(0.96); box-shadow: 0 0 14px #FFD66E28, inset 0 1px #FFF3C833; }
+      to { transform: scale(1.04); box-shadow: 0 0 28px #FFD66E66, inset 0 1px #FFF3C855; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .result-banner:not([hidden]) {
+        animation: none;
+      }
+
+      .result-banner::before,
+      .result-banner::after,
+      .result-mark {
+        animation: none;
+      }
+    }
+
+    @media (hover: hover) {
+      button:not(:disabled):hover {
+        border-color: #52A9C0;
+        background: linear-gradient(145deg, #1B3C52, #163247);
+        box-shadow: 0 2px 0 #07111A;
+      }
+
+      button.primary:not(:disabled):hover {
+        border-color: #4FCFBE;
+        background: linear-gradient(135deg, #1D7773, #175578 62%, #183E62);
+        color: #E7FFFB;
+      }
+
+      .board-cell.clickable:hover {
+        border-color: #66D8E9;
+        background: linear-gradient(145deg, #1A4054, #143348);
+        box-shadow: 0 0 12px #55C4D844;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .site-header {
+        padding: 17px 18px;
+      }
+
+      .site-header::before {
+        right: -42px;
+        width: 150px;
+        height: 150px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell phase-setup" id="app">
+    <header class="site-header">
+      <h1>⚓ 海戰棋 for YSL</h1>
+      <p class="subtitle">禁止船隻相鄰（含斜角）｜擊沉自動排除周圍海域｜命中可連續射擊</p>
+    </header>
+
+    <p class="status-message" id="statusMsg" aria-live="polite"></p>
+
+    <section class="control-panel" aria-label="遊戲控制">
+      <div class="sound-row">
+        <button type="button" id="soundBtn" aria-pressed="true">🔊 音效：開</button>
+      </div>
+      <div class="difficulty-row">
+        <span class="difficulty-label">🤖 對手難度：</span>
+        <div class="difficulty-options" id="difficultyOptions" role="group" aria-label="對手難度"></div>
+      </div>
+      <p class="opponent-description" id="opponentDescription"></p>
+      <div class="control-row">
+        <button type="button" id="rotateBtn">方向：水平 (R)</button>
+        <button type="button" id="randomBtn">隨機佈置</button>
+        <button type="button" id="resetBtn">重新開始</button>
+        <button type="button" class="primary" id="startBtn" disabled>開始對戰</button>
+      </div>
+    </section>
+
+    <div class="result-banner is-victory" id="resultBanner" hidden>
+      <div class="result-card" role="status" aria-live="assertive">
+        <span class="result-kicker" id="resultKicker"></span>
+        <span class="result-mark" id="resultMark" aria-hidden="true"></span>
+        <strong id="resultTitle"></strong>
+        <span class="result-caption" id="resultCaption"></span>
+      </div>
+    </div>
+
+    <section class="boards" aria-label="雙方海域">
+      <section class="board-card player" aria-labelledby="playerHeading">
+        <div class="board-heading">
+          <h2 id="playerHeading">🛡️ 我方海域</h2>
+          <span class="board-state" id="playerBadge"></span>
+        </div>
+        <div class="board-frame">
+          <div class="board-grid" id="playerBoard" tabindex="-1" aria-label="我方 8 乘 8 海域"></div>
+        </div>
+        <ul class="fleet-status" id="playerFleet" aria-label="我方艦隊"></ul>
+      </section>
+
+      <section class="board-card enemy" aria-labelledby="enemyHeading">
+        <div class="board-heading">
+          <h2 id="enemyHeading"></h2>
+          <span class="board-state" id="enemyBadge"></span>
+          <span class="opponent-waiting" id="opponentWaiting" aria-hidden="true">⏳ 對手行動中</span>
+        </div>
+        <div class="board-frame">
+          <div class="board-grid" id="enemyBoard" tabindex="-1" aria-label="敵方 8 乘 8 海域"></div>
+        </div>
+        <ul class="fleet-status" id="enemyFleet" aria-label="敵方艦隊"></ul>
+      </section>
+    </section>
+
+    <section class="battle-log" aria-labelledby="logHeading">
+      <h2 id="logHeading">📡 戰情紀錄</h2>
+      <ol class="log-list" id="logList" aria-live="polite"></ol>
+    </section>
+
+  </main>
+
+  <script>
+    "use strict";
+
+    const SIZE = 8;
+    const ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const PLAYER_SHOT_COOLDOWN = 250;
+    const AI_DELAY_FIRST = 850;
+    const AI_DELAY_HIT = 1150;
+    const AI_DELAY_SUNK = 1500;
+    const AI_HANDOVER_DELAY = 550;
+
+    const SHIP_DEFINITIONS = [
+      { id: "battleship", name: "戰艦", size: 4 },
+      { id: "cruiser", name: "巡洋艦", size: 3 },
+      { id: "submarine", name: "潛水艇", size: 3 },
+      { id: "destroyer", name: "驅逐艦", size: 2 }
+    ];
+
+    const AI_PROFILES = {
+      easy: {
+        name: "李陶",
+        level: "菜鳥",
+        desc: "純隨機開火，命中後偶爾還會忘記繼續追擊"
+      },
+      normal: {
+        name: "补尊",
+        level: "普通",
+        desc: "棋盤格搜尋＋軸線鎖定追擊"
+      },
+      hard: {
+        name: "張東民",
+        level: "魔王",
+        desc: "機率熱圖前段抽樣＋偶爾走神，打中後仍具精準拆船能力"
+      }
+    };
+
+    const app = document.getElementById("app");
+    const statusMsg = document.getElementById("statusMsg");
+    const rotateBtn = document.getElementById("rotateBtn");
+    const randomBtn = document.getElementById("randomBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const startBtn = document.getElementById("startBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const playerBoardEl = document.getElementById("playerBoard");
+    const enemyBoardEl = document.getElementById("enemyBoard");
+    const playerFleetEl = document.getElementById("playerFleet");
+    const enemyFleetEl = document.getElementById("enemyFleet");
+    const playerBadge = document.getElementById("playerBadge");
+    const enemyBadge = document.getElementById("enemyBadge");
+    const enemyHeading = document.getElementById("enemyHeading");
+    const opponentWaiting = document.getElementById("opponentWaiting");
+    const opponentDescription = document.getElementById("opponentDescription");
+    const difficultyOptions = document.getElementById("difficultyOptions");
+    const logList = document.getElementById("logList");
+    const resultBanner = document.getElementById("resultBanner");
+    const resultKicker = document.getElementById("resultKicker");
+    const resultMark = document.getElementById("resultMark");
+    const resultTitle = document.getElementById("resultTitle");
+    const resultCaption = document.getElementById("resultCaption");
+
+    let phase = "setup";
+    let playerWonGame = false;
+    let isHorizontal = true;
+    let selectedShipId = "battleship";
+    let difficulty = "normal";
+    let playerShips = createShips();
+    let enemyShips = createShips();
+    let playerCells = createBoard();
+    let enemyCells = createBoard();
+    let isPlayerTurn = true;
+    let isInputLocked = false;
+    let playerCombo = false;
+    let lastAiShot = null;
+    let aiTimeoutId = null;
+    let handoverTimeoutId = null;
+    let cooldownTimeoutId = null;
+    let feedbackTimeoutId = null;
+    let soundEnabled = true;
+    let audioContext = null;
+
+    function createShips() {
+      return SHIP_DEFINITIONS.map((definition) => ({
+        ...definition,
+        positions: [],
+        hits: 0,
+        sunk: false
+      }));
+    }
+
+    function createBoard() {
+      return Array.from({ length: SIZE }, () =>
+        Array.from({ length: SIZE }, () => ({
+          shipId: null,
+          hit: false,
+          autoCleared: false
+        }))
+      );
+    }
+
+    function profile() {
+      return AI_PROFILES[difficulty];
+    }
+
+    function coordinate(r, c) {
+      return `${ROWS[r]}${c + 1}`;
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+    }
+
+    function randomItem(items) {
+      if (!items.length) return null;
+      return items[Math.floor(Math.random() * items.length)];
+    }
+
+    function clearTimers() {
+      if (aiTimeoutId !== null) clearTimeout(aiTimeoutId);
+      if (handoverTimeoutId !== null) clearTimeout(handoverTimeoutId);
+      if (cooldownTimeoutId !== null) clearTimeout(cooldownTimeoutId);
+      if (feedbackTimeoutId !== null) clearTimeout(feedbackTimeoutId);
+      aiTimeoutId = null;
+      handoverTimeoutId = null;
+      cooldownTimeoutId = null;
+      feedbackTimeoutId = null;
+    }
+
+    function log(message, type) {
+      const entry = document.createElement("li");
+      entry.className = `log-entry ${type}`;
+      entry.textContent = message;
+      logList.prepend(entry);
+      logList.scrollTop = 0;
+    }
+
+    function getAudioContext() {
+      if (!soundEnabled) return null;
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return null;
+      if (!audioContext) audioContext = new AudioContextConstructor();
+      if (audioContext.state === "suspended") {
+        audioContext.resume().catch((error) => {
+          console.error("無法啟用音效播放：", error);
+        });
+      }
+      return audioContext;
+    }
+
+    function playTone(frequency, endFrequency, duration, waveform, volume, delay) {
+      const context = getAudioContext();
+      if (!context) return;
+      const start = context.currentTime + delay;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), start + duration);
+      gain.gain.setValueAtTime(volume, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
+    }
+
+    function playNoise(duration, volume, delay, cutoff) {
+      const context = getAudioContext();
+      if (!context) return;
+      const frameCount = Math.max(1, Math.floor(context.sampleRate * duration));
+      const buffer = context.createBuffer(1, frameCount, context.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < frameCount; i += 1) {
+        samples[i] = Math.random() * 2 - 1;
+      }
+
+      const start = context.currentTime + delay;
+      const source = context.createBufferSource();
+      const filter = context.createBiquadFilter();
+      const gain = context.createGain();
+      source.buffer = buffer;
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(cutoff, start);
+      gain.gain.setValueAtTime(volume, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(context.destination);
+      source.start(start);
+      source.stop(start + duration);
+    }
+
+    function playSound(effect) {
+      if (!soundEnabled) return;
+      switch (effect) {
+        case "place":
+          playTone(520, 760, 0.12, "sine", 0.045, 0);
+          playTone(760, 920, 0.1, "sine", 0.035, 0.09);
+          break;
+        case "invalid":
+          playTone(190, 110, 0.16, "triangle", 0.05, 0);
+          break;
+        case "hit":
+          playNoise(0.09, 0.08, 0, 1700);
+          playTone(420, 170, 0.16, "square", 0.045, 0);
+          break;
+        case "miss":
+          playTone(330, 155, 0.24, "sine", 0.045, 0);
+          break;
+        case "sunk":
+          playNoise(0.12, 0.07, 0, 1200);
+          playTone(390, 320, 0.2, "triangle", 0.05, 0);
+          playTone(520, 740, 0.24, "sine", 0.045, 0.13);
+          break;
+        case "ai-hit":
+          playNoise(0.1, 0.065, 0, 1100);
+          playTone(260, 120, 0.2, "triangle", 0.045, 0);
+          break;
+        case "ai-miss":
+          playTone(280, 190, 0.2, "sine", 0.035, 0);
+          break;
+        case "start":
+          playTone(440, 560, 0.16, "sine", 0.04, 0);
+          playTone(660, 820, 0.2, "sine", 0.04, 0.12);
+          break;
+        case "win":
+          playTone(523, 523, 0.2, "sine", 0.045, 0);
+          playTone(659, 659, 0.2, "sine", 0.045, 0.14);
+          playTone(784, 784, 0.34, "sine", 0.05, 0.28);
+          break;
+        case "lose":
+          playTone(392, 330, 0.22, "triangle", 0.045, 0);
+          playTone(294, 196, 0.36, "triangle", 0.045, 0.2);
+          break;
+        default:
+          break;
+      }
+    }
+
+    function updateStatus(message) {
+      statusMsg.textContent = message;
+    }
+
+    function allPlaced(ships) {
+      return ships.every((ship) => ship.positions.length === ship.size);
+    }
+
+    function allSunk(ships) {
+      return ships.every((ship) => ship.sunk);
+    }
+
+    function shipById(ships, id) {
+      return ships.find((ship) => ship.id === id);
+    }
+
+    function placementCells(r, c, ship, horizontal) {
+      const positions = [];
+      for (let i = 0; i < ship.size; i += 1) {
+        const rr = r + (horizontal ? 0 : i);
+        const cc = c + (horizontal ? i : 0);
+        if (!inBounds(rr, cc)) return null;
+        positions.push({ r: rr, c: cc });
+      }
+      return positions;
+    }
+
+    function canPlace(board, positions) {
+      if (!positions) return false;
+      for (const pos of positions) {
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            const r = pos.r + dr;
+            const c = pos.c + dc;
+            if (inBounds(r, c) && board[r][c].shipId !== null) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function placeShip(board, ship, positions) {
+      ship.positions = positions.map((pos) => ({ ...pos }));
+      ship.hits = 0;
+      ship.sunk = false;
+      for (const pos of positions) board[pos.r][pos.c].shipId = ship.id;
+    }
+
+    function clearShip(board, ship) {
+      for (const pos of ship.positions) {
+        board[pos.r][pos.c] = { shipId: null, hit: false, autoCleared: false };
+      }
+      ship.positions = [];
+      ship.hits = 0;
+      ship.sunk = false;
+    }
+
+    function randomizeFleet(ships) {
+      while (true) {
+        const board = createBoard();
+        const attemptShips = createShips();
+        let success = true;
+
+        for (let i = 0; i < attemptShips.length; i += 1) {
+          const ship = attemptShips[i];
+          let placed = false;
+          for (let attempt = 0; attempt < 200; attempt += 1) {
+            const r = Math.floor(Math.random() * SIZE);
+            const c = Math.floor(Math.random() * SIZE);
+            const horizontal = Math.random() < 0.5;
+            const positions = placementCells(r, c, ship, horizontal);
+            if (!canPlace(board, positions)) continue;
+            placeShip(board, ship, positions);
+            placed = true;
+            break;
+          }
+          if (!placed) {
+            success = false;
+            break;
+          }
+        }
+
+        if (success) {
+          for (const ship of ships) {
+            const placedShip = shipById(attemptShips, ship.id);
+            ship.positions = placedShip.positions.map((pos) => ({ ...pos }));
+            ship.hits = 0;
+            ship.sunk = false;
+          }
+          return board;
+        }
+      }
+    }
+
+    function renderDifficulty() {
+      difficultyOptions.replaceChildren();
+      for (const [key, ai] of Object.entries(AI_PROFILES)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = ai.name;
+        button.setAttribute("aria-pressed", String(difficulty === key));
+        button.addEventListener("click", () => changeDifficulty(key));
+        difficultyOptions.append(button);
+      }
+      const ai = profile();
+      opponentDescription.textContent = `目前對手：${ai.name}（${ai.level}｜${ai.desc}）`;
+      enemyHeading.textContent = `🎯 敵方海域（對手：${ai.name}）`;
+    }
+
+    function cellDisplay(board, ships, r, c, side) {
+      const cell = board[r][c];
+      const ship = cell.shipId ? shipById(ships, cell.shipId) : null;
+      const classes = ["board-cell"];
+      let symbol = "";
+
+      if (ship && side === "player") {
+        classes.push("ship");
+      } else if (ship && side === "enemy" && phase === "gameover") {
+        classes.push("ship");
+      }
+
+      if (cell.autoCleared) {
+        classes.push("auto-miss");
+        symbol = "⊘";
+      } else if (cell.hit && ship && ship.sunk) {
+        classes.push("sunk");
+        symbol = "×";
+      } else if (cell.hit && ship) {
+        classes.push("hit");
+        symbol = "×";
+      } else if (cell.hit) {
+        classes.push("miss");
+        symbol = "•";
+      } else if (ship && (side === "player" || phase === "gameover")) {
+        symbol = "";
+      }
+
+      if (side === "player" && lastAiShot && lastAiShot.r === r && lastAiShot.c === c) {
+        classes.push("last-ai-shot");
+      }
+
+      const clickable = side === "enemy" &&
+        phase === "battle" &&
+        isPlayerTurn &&
+        !isInputLocked &&
+        !cell.hit;
+      if (clickable) classes.push("clickable");
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = classes.join(" ");
+      button.dataset.r = String(r);
+      button.dataset.c = String(c);
+      button.setAttribute("aria-label", `${coordinate(r, c)}${cell.hit ? " 已射擊" : ""}`);
+      button.disabled = side === "enemy" && !clickable;
+      const span = document.createElement("span");
+      span.className = "symbol";
+      span.textContent = symbol;
+      button.append(span);
+
+      if (side === "player" && phase === "setup" && selectedShipId) {
+        button.addEventListener("pointerenter", () => showPreview(r, c));
+      }
+      if (side === "player" && phase === "setup") {
+        button.addEventListener("click", () => handleSetupCell(r, c, button));
+      } else if (side === "enemy") {
+        button.addEventListener("click", () => fireAtEnemy(r, c));
+      }
+      return button;
+    }
+
+    function renderBoard(element, board, ships, side) {
+      element.replaceChildren();
+      const corner = document.createElement("span");
+      corner.className = "axis-corner";
+      corner.setAttribute("aria-hidden", "true");
+      element.append(corner);
+
+      for (let c = 0; c < SIZE; c += 1) {
+        const label = document.createElement("span");
+        label.className = "axis-label";
+        label.textContent = String(c + 1);
+        element.append(label);
+      }
+
+      for (let r = 0; r < SIZE; r += 1) {
+        const rowLabel = document.createElement("span");
+        rowLabel.className = "axis-label";
+        rowLabel.textContent = ROWS[r];
+        element.append(rowLabel);
+        for (let c = 0; c < SIZE; c += 1) {
+          element.append(cellDisplay(board, ships, r, c, side));
+        }
+      }
+
+    }
+
+    function renderFleet(element, ships, side) {
+      element.replaceChildren();
+      for (const ship of ships) {
+        const label = `${ship.name}(${ship.size})`;
+        if (side === "player" && phase === "setup") {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "fleet-chip";
+          chip.dataset.shipId = ship.id;
+          if (selectedShipId === ship.id) chip.classList.add("selected");
+          chip.textContent = label;
+          chip.setAttribute("aria-pressed", String(selectedShipId === ship.id));
+          chip.addEventListener("click", () => selectShip(ship.id));
+          element.append(chip);
+        } else {
+          const chip = document.createElement("li");
+          chip.className = "fleet-chip";
+          if (ship.sunk) chip.classList.add("sunk-chip");
+          chip.textContent = ship.sunk ? `${label} ✓` : label;
+          element.append(chip);
+        }
+      }
+    }
+
+    function renderBadges() {
+      if (phase === "setup") {
+        playerBadge.textContent = "佈陣階段";
+        enemyBadge.textContent = "等待開戰";
+      } else if (phase === "battle") {
+        playerBadge.textContent = "防禦中";
+        enemyBadge.textContent = isPlayerTurn
+          ? (playerCombo ? "我方連擊" : "我方回合")
+          : `${profile().name}回合`;
+      } else {
+        playerBadge.textContent = allSunk(playerShips) ? "戰敗" : "勝利";
+        enemyBadge.textContent = allSunk(enemyShips) ? "全滅" : "獲勝";
+      }
+      const aiActing = phase === "battle" && !isPlayerTurn;
+      opponentWaiting.style.visibility = aiActing ? "visible" : "hidden";
+      opponentWaiting.setAttribute("aria-hidden", String(!aiActing));
+    }
+
+    function render() {
+      const scrollX = window.scrollX;
+      const scrollY = window.scrollY;
+      const activeElement = document.activeElement;
+      const activeCell = activeElement && activeElement.closest
+        ? activeElement.closest(".board-cell")
+        : null;
+      const activeGrid = activeCell ? activeCell.closest(".board-grid") : null;
+      let focusTarget = null;
+
+      if (activeCell && activeGrid) {
+        focusTarget = {
+          type: "cell",
+          boardId: activeGrid.id,
+          r: activeCell.dataset.r,
+          c: activeCell.dataset.c
+        };
+      } else if (activeElement && activeElement.closest && activeElement.closest("#difficultyOptions")) {
+        focusTarget = { type: "difficulty" };
+      } else if (activeElement && activeElement.dataset && activeElement.dataset.shipId) {
+        focusTarget = { type: "ship", shipId: activeElement.dataset.shipId };
+      }
+
+      const resultClass = phase === "gameover" ? (playerWonGame ? " is-victory" : " is-defeat") : "";
+      app.className = `app-shell phase-${phase}${resultClass}`;
+      rotateBtn.textContent = `方向：${isHorizontal ? "水平" : "垂直"} (R)`;
+      rotateBtn.disabled = phase !== "setup";
+      randomBtn.disabled = phase !== "setup";
+      startBtn.disabled = phase !== "setup" || !allPlaced(playerShips);
+      renderDifficulty();
+      renderBadges();
+      renderBoard(playerBoardEl, playerCells, playerShips, "player");
+      renderBoard(enemyBoardEl, enemyCells, enemyShips, "enemy");
+      renderFleet(playerFleetEl, playerShips, "player");
+      renderFleet(enemyFleetEl, enemyShips, "enemy");
+
+      if (focusTarget && focusTarget.type === "cell") {
+        const grid = document.getElementById(focusTarget.boardId);
+        const cell = grid.querySelector(`[data-r="${focusTarget.r}"][data-c="${focusTarget.c}"]`);
+        if (cell && !cell.disabled) {
+          cell.focus({ preventScroll: true });
+        } else {
+          grid.focus({ preventScroll: true });
+        }
+      } else if (focusTarget && focusTarget.type === "difficulty") {
+        difficultyOptions.querySelector("button[aria-pressed=\"true\"]").focus({ preventScroll: true });
+      } else if (focusTarget && focusTarget.type === "ship") {
+        const chip = playerFleetEl.querySelector(`[data-ship-id="${focusTarget.shipId}"]`);
+        if (chip) chip.focus({ preventScroll: true });
+      }
+
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+        window.scrollTo(scrollX, scrollY);
+      }
+    }
+
+    function refreshSetupStatus() {
+      if (allPlaced(playerShips)) {
+        updateStatus("艦隊部署完成！點擊「開始對戰」（可點下方船名重放）");
+      } else {
+        const nextShip = selectedShipId
+          ? shipById(playerShips, selectedShipId)
+          : playerShips.find((ship) => ship.positions.length !== ship.size);
+        if (nextShip) selectedShipId = nextShip.id;
+        updateStatus(`請放置：${nextShip.name}（長度 ${nextShip.size}）｜船隻不可相鄰`);
+      }
+      render();
+    }
+
+    function showPreview(r, c) {
+      clearPreview();
+      if (phase !== "setup" || !selectedShipId) return;
+      const ship = shipById(playerShips, selectedShipId);
+      if (!ship) return;
+      const cells = placementCells(r, c, ship, isHorizontal);
+      if (!cells) {
+        const cell = playerBoardEl.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+        if (cell) cell.classList.add("preview-invalid");
+        return;
+      }
+      const valid = canPlace(playerCells, cells);
+      for (const pos of cells) {
+        const cell = playerBoardEl.querySelector(`[data-r="${pos.r}"][data-c="${pos.c}"]`);
+        if (cell) cell.classList.add(valid ? "preview-valid" : "preview-invalid");
+      }
+    }
+
+    function clearPreview() {
+      playerBoardEl.querySelectorAll(".preview-valid, .preview-invalid").forEach((cell) => {
+        cell.classList.remove("preview-valid", "preview-invalid");
+      });
+    }
+
+    function showInvalidTap(button) {
+      playSound("invalid");
+      button.classList.remove("invalid-tap");
+      void button.offsetWidth;
+      button.classList.add("invalid-tap");
+      updateStatus("此位置不合法：船隻不可超出棋盤或與其他船隻相鄰。");
+      if (feedbackTimeoutId !== null) clearTimeout(feedbackTimeoutId);
+      feedbackTimeoutId = setTimeout(() => {
+        feedbackTimeoutId = null;
+        if (phase === "setup") refreshSetupStatus();
+      }, 1000);
+    }
+
+    function handleSetupCell(r, c, button) {
+      if (phase !== "setup" || !selectedShipId) return;
+      const ship = shipById(playerShips, selectedShipId);
+      const positions = placementCells(r, c, ship, isHorizontal);
+      if (!canPlace(playerCells, positions)) {
+        showInvalidTap(button);
+        return;
+      }
+      playSound("place");
+      placeShip(playerCells, ship, positions);
+      selectedShipId = playerShips.find((item) => item.positions.length !== item.size)?.id || null;
+      refreshSetupStatus();
+    }
+
+    function selectShip(shipId) {
+      if (phase !== "setup") return;
+      const ship = shipById(playerShips, shipId);
+      if (ship.positions.length) clearShip(playerCells, ship);
+      selectedShipId = shipId;
+      refreshSetupStatus();
+    }
+
+    function rotate() {
+      if (phase !== "setup") return;
+      isHorizontal = !isHorizontal;
+      render();
+    }
+
+    function randomizePlayerFleet() {
+      if (phase !== "setup") return;
+      playerCells = randomizeFleet(playerShips);
+      selectedShipId = null;
+      refreshSetupStatus();
+    }
+
+    function changeDifficulty(nextDifficulty) {
+      if (!Object.prototype.hasOwnProperty.call(AI_PROFILES, nextDifficulty)) return;
+      if (difficulty === nextDifficulty) return;
+      difficulty = nextDifficulty;
+      render();
+      if (phase === "battle") {
+        const ai = profile();
+        log(`已切換敵方 AI 為「${ai.name}（${ai.level}）」。`, "sys");
+        renderBadges();
+      }
+    }
+
+    function autoClearAround(ships, board, sunkShip) {
+      for (const pos of sunkShip.positions) {
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            const r = pos.r + dr;
+            const c = pos.c + dc;
+            if (!inBounds(r, c)) continue;
+            const cell = board[r][c];
+            if (!cell.hit && cell.shipId === null) {
+              cell.hit = true;
+              cell.autoCleared = true;
+            }
+          }
+        }
+      }
+    }
+
+    function finishShot(ships, board, r, c) {
+      const cell = board[r][c];
+      cell.hit = true;
+      if (!cell.shipId) {
+        return { hit: false, sunk: false, ship: null };
+      }
+
+      const ship = shipById(ships, cell.shipId);
+      ship.hits += 1;
+      if (ship.hits === ship.size) {
+        ship.sunk = true;
+        autoClearAround(ships, board, ship);
+        return { hit: true, sunk: true, ship };
+      }
+      return { hit: true, sunk: false, ship };
+    }
+
+    function beginPlayerCooldown() {
+      isPlayerTurn = true;
+      isInputLocked = true;
+      cooldownTimeoutId = setTimeout(() => {
+        cooldownTimeoutId = null;
+        if (phase === "battle" && isPlayerTurn) {
+          isInputLocked = false;
+          render();
+        }
+      }, PLAYER_SHOT_COOLDOWN);
+    }
+
+    function fireAtEnemy(r, c) {
+      if (phase !== "battle" || !isPlayerTurn || isInputLocked) return;
+      const cell = enemyCells[r][c];
+      if (cell.hit) return;
+      lastAiShot = null;
+      const result = finishShot(enemyShips, enemyCells, r, c);
+      const coord = coordinate(r, c);
+      const ai = profile();
+      playerCombo = result.hit;
+      playSound(result.sunk ? "sunk" : result.hit ? "hit" : "miss");
+
+      if (result.sunk) {
+        log(`我方砲擊 ${coord} —— 擊沉 ${ai.name} 的「${result.ship.name}」！周圍已自動標記。`, "player");
+        if (allSunk(enemyShips)) {
+          endGame(true);
+          return;
+        }
+        updateStatus(`💥 擊沉「${result.ship.name}」！獲得連擊機會，請繼續射擊！`);
+        beginPlayerCooldown();
+      } else if (result.hit) {
+        log(`我方砲擊 ${coord} —— 命中！（連擊）`, "player");
+        updateStatus("🎯 命中！獲得連擊機會，請繼續射擊！");
+        beginPlayerCooldown();
+      } else {
+        isPlayerTurn = false;
+        isInputLocked = true;
+        playerCombo = false;
+        log(`我方砲擊 ${coord} —— 落空。`, "player");
+        updateStatus(`我方落空，換 ${ai.name} 瞄準中...`);
+        render();
+        aiTimeoutId = setTimeout(() => {
+          aiTimeoutId = null;
+          runAiShot();
+        }, AI_DELAY_FIRST);
+        return;
+      }
+      render();
+    }
+
+    function activeAiHits() {
+      const active = [];
+      for (let r = 0; r < SIZE; r += 1) {
+        for (let c = 0; c < SIZE; c += 1) {
+          const cell = playerCells[r][c];
+          const ship = cell.shipId ? shipById(playerShips, cell.shipId) : null;
+          if (cell.hit && ship && !ship.sunk) active.push({ r, c });
+        }
+      }
+      return active;
+    }
+
+    function allUnhitPlayerCells() {
+      const cells = [];
+      for (let r = 0; r < SIZE; r += 1) {
+        for (let c = 0; c < SIZE; c += 1) {
+          if (!playerCells[r][c].hit) cells.push({ r, c });
+        }
+      }
+      return cells;
+    }
+
+    function orthogonalNeighbors(pos) {
+      return [
+        { r: pos.r - 1, c: pos.c },
+        { r: pos.r + 1, c: pos.c },
+        { r: pos.r, c: pos.c - 1 },
+        { r: pos.r, c: pos.c + 1 }
+      ].filter((next) => inBounds(next.r, next.c) && !playerCells[next.r][next.c].hit);
+    }
+
+    function chooseEasyShot(allUnhit, activeHits) {
+      if (activeHits.length && Math.random() < 0.7) {
+        const candidates = [];
+        for (const hit of activeHits) candidates.push(...orthogonalNeighbors(hit));
+        const unique = uniqueCells(candidates);
+        if (unique.length) return randomItem(unique);
+      }
+      return randomItem(allUnhit);
+    }
+
+    function uniqueCells(cells) {
+      const seen = new Set();
+      return cells.filter((cell) => {
+        const key = `${cell.r},${cell.c}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
+    function axisGroups(activeHits, horizontal) {
+      const remaining = new Set(activeHits.map((pos) => `${pos.r},${pos.c}`));
+      const groups = [];
+      while (remaining.size) {
+        const firstKey = remaining.values().next().value;
+        const [r, c] = firstKey.split(",").map(Number);
+        const stack = [{ r, c }];
+        const group = [];
+        remaining.delete(firstKey);
+        while (stack.length) {
+          const current = stack.pop();
+          group.push(current);
+          const neighbors = horizontal
+            ? [{ r: current.r, c: current.c - 1 }, { r: current.r, c: current.c + 1 }]
+            : [{ r: current.r - 1, c: current.c }, { r: current.r + 1, c: current.c }];
+          for (const next of neighbors) {
+            const key = `${next.r},${next.c}`;
+            if (remaining.has(key)) {
+              remaining.delete(key);
+              stack.push(next);
+            }
+          }
+        }
+        if (group.length > 1) groups.push(group);
+      }
+      return groups;
+    }
+
+    function chooseNormalShot(allUnhit, activeHits) {
+      if (activeHits.length) {
+        const lineCandidates = [];
+        for (const group of axisGroups(activeHits, true)) {
+          const row = group[0].r;
+          const cols = group.map((pos) => pos.c);
+          const left = { r: row, c: Math.min(...cols) - 1 };
+          const right = { r: row, c: Math.max(...cols) + 1 };
+          if (inBounds(left.r, left.c) && !playerCells[left.r][left.c].hit) lineCandidates.push(left);
+          if (inBounds(right.r, right.c) && !playerCells[right.r][right.c].hit) lineCandidates.push(right);
+        }
+        for (const group of axisGroups(activeHits, false)) {
+          const col = group[0].c;
+          const rows = group.map((pos) => pos.r);
+          const top = { r: Math.min(...rows) - 1, c: col };
+          const bottom = { r: Math.max(...rows) + 1, c: col };
+          if (inBounds(top.r, top.c) && !playerCells[top.r][top.c].hit) lineCandidates.push(top);
+          if (inBounds(bottom.r, bottom.c) && !playerCells[bottom.r][bottom.c].hit) lineCandidates.push(bottom);
+        }
+        const lines = uniqueCells(lineCandidates);
+        if (lines.length) return randomItem(lines);
+        const adjacent = uniqueCells(activeHits.flatMap(orthogonalNeighbors));
+        if (adjacent.length) return randomItem(adjacent);
+      }
+      const checkerboard = allUnhit.filter((pos) => (pos.r + pos.c) % 2 === 0);
+      return randomItem(checkerboard.length ? checkerboard : allUnhit);
+    }
+
+    function isActiveHit(r, c, activeSet) {
+      return activeSet.has(`${r},${c}`);
+    }
+
+    function weightedRandom(candidates, weightFor) {
+      const total = candidates.reduce((sum, item) => sum + weightFor(item), 0);
+      if (total <= 0) return randomItem(candidates);
+      let roll = Math.random() * total;
+      for (const item of candidates) {
+        roll -= weightFor(item);
+        if (roll < 0) return item;
+      }
+      return candidates[candidates.length - 1] || null;
+    }
+
+    function addHeatSpan(heat, positions, unhitOnly) {
+      for (const pos of positions) {
+        if (!playerCells[pos.r][pos.c].hit || !unhitOnly) heat[pos.r][pos.c] += 1;
+      }
+    }
+
+    function hardHuntShot(allUnhit) {
+      const heat = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+      const unsunkShips = playerShips.filter((ship) => !ship.sunk);
+      for (const ship of unsunkShips) {
+        for (const horizontal of [true, false]) {
+          for (let r = 0; r < SIZE; r += 1) {
+            for (let c = 0; c < SIZE; c += 1) {
+              const positions = placementCells(r, c, ship, horizontal);
+              if (!positions || positions.some((pos) => playerCells[pos.r][pos.c].hit)) continue;
+              addHeatSpan(heat, positions, true);
+            }
+          }
+        }
+      }
+      const ranked = allUnhit
+        .map((pos) => ({ ...pos, score: heat[pos.r][pos.c] }))
+        .filter((pos) => pos.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8);
+      return weightedRandom(ranked, (pos) => pos.score);
+    }
+
+    function hardTargetShot(allUnhit, activeHits) {
+      const heat = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+      const activeSet = new Set(activeHits.map((pos) => `${pos.r},${pos.c}`));
+      const unsunkShips = playerShips.filter((ship) => !ship.sunk);
+
+      for (const ship of unsunkShips) {
+        for (const horizontal of [true, false]) {
+          for (let r = 0; r < SIZE; r += 1) {
+            for (let c = 0; c < SIZE; c += 1) {
+              const positions = placementCells(r, c, ship, horizontal);
+              if (!positions) continue;
+              if (positions.some((pos) => {
+                const cell = playerCells[pos.r][pos.c];
+                return cell.hit && !isActiveHit(pos.r, pos.c, activeSet);
+              })) continue;
+
+              const covered = activeHits.filter((hit) =>
+                positions.some((pos) => pos.r === hit.r && pos.c === hit.c)
+              );
+              if (!covered.length) continue;
+
+              const excludedHits = activeHits.filter((hit) =>
+                !positions.some((pos) => pos.r === hit.r && pos.c === hit.c)
+              );
+              let violatesAdjacency = false;
+              for (const hit of excludedHits) {
+                if (positions.some((pos) =>
+                  Math.abs(pos.r - hit.r) <= 1 && Math.abs(pos.c - hit.c) <= 1
+                )) {
+                  violatesAdjacency = true;
+                  break;
+                }
+              }
+              if (violatesAdjacency) continue;
+
+              const weight = Math.pow(6, covered.length);
+              for (const pos of positions) {
+                if (!playerCells[pos.r][pos.c].hit) heat[pos.r][pos.c] += weight;
+              }
+            }
+          }
+        }
+      }
+
+      const maxScore = Math.max(...allUnhit.map((pos) => heat[pos.r][pos.c]), 0);
+      if (maxScore <= 0) return null;
+      const candidates = allUnhit
+        .map((pos) => ({ ...pos, score: heat[pos.r][pos.c] }))
+        .filter((pos) => pos.score >= maxScore * 0.8);
+      return weightedRandom(candidates, (pos) => pos.score);
+    }
+
+    function chooseHardShot(allUnhit, activeHits) {
+      if (!activeHits.length && Math.random() < 0.2) {
+        const checkerboard = allUnhit.filter((pos) => (pos.r + pos.c) % 2 === 0);
+        return randomItem(checkerboard.length ? checkerboard : allUnhit);
+      }
+      const chosen = activeHits.length
+        ? hardTargetShot(allUnhit, activeHits)
+        : hardHuntShot(allUnhit);
+      return chosen || randomItem(allUnhit);
+    }
+
+    function chooseAiShot() {
+      const allUnhit = allUnhitPlayerCells();
+      const activeHits = activeAiHits();
+      if (difficulty === "easy") return chooseEasyShot(allUnhit, activeHits);
+      if (difficulty === "hard") return chooseHardShot(allUnhit, activeHits);
+      return chooseNormalShot(allUnhit, activeHits);
+    }
+
+    function runAiShot() {
+      if (phase !== "battle" || isPlayerTurn || !isInputLocked) return;
+      const target = chooseAiShot();
+      if (!target) {
+        isPlayerTurn = true;
+        isInputLocked = false;
+        render();
+        return;
+      }
+
+      const { r, c } = target;
+      const coord = coordinate(r, c);
+      lastAiShot = { r, c };
+      const result = finishShot(playerShips, playerCells, r, c);
+      const ai = profile();
+      playSound(result.hit ? "ai-hit" : "ai-miss");
+
+      if (result.sunk) {
+        log(`${ai.name} 砲擊 ${coord} —— 我方「${result.ship.name}」沉沒！`, "ai");
+        if (allSunk(playerShips)) {
+          endGame(false);
+          return;
+        }
+        updateStatus(`⚠️ ${coord} 命中！我方「${result.ship.name}」沉沒！${ai.name} 稍後繼續連擊...`);
+        render();
+        aiTimeoutId = setTimeout(() => {
+          aiTimeoutId = null;
+          runAiShot();
+        }, AI_DELAY_SUNK);
+      } else if (result.hit) {
+        log(`${ai.name} 砲擊 ${coord} —— 命中！（連擊）`, "ai");
+        updateStatus(`🔥 ${ai.name} 砲擊 ${coord} 命中！準備下一發連擊...`);
+        render();
+        aiTimeoutId = setTimeout(() => {
+          aiTimeoutId = null;
+          runAiShot();
+        }, AI_DELAY_HIT);
+      } else {
+        log(`${ai.name} 砲擊 ${coord} —— 敵彈落空。`, "ai");
+        updateStatus(`${ai.name} 砲擊 ${coord} 落空，準備換我方進攻...`);
+        render();
+        handoverTimeoutId = setTimeout(() => {
+          handoverTimeoutId = null;
+          if (phase !== "battle") return;
+          isPlayerTurn = true;
+          isInputLocked = false;
+          playerCombo = false;
+          updateStatus(`${profile().name} 砲擊 ${coord} 落空！輪到你進攻`);
+          render();
+        }, AI_HANDOVER_DELAY);
+      }
+    }
+
+    function startBattle() {
+      if (phase !== "setup" || !allPlaced(playerShips)) return;
+      enemyCells = randomizeFleet(enemyShips);
+      phase = "battle";
+      isPlayerTurn = true;
+      isInputLocked = false;
+      playerCombo = false;
+      lastAiShot = null;
+      const ai = profile();
+      updateStatus(`輪到你進攻！對手是「${ai.name}」，請點擊敵方海域開火`);
+      log(`戰鬥正式開始！對手：${ai.name}（${ai.level}）。`, "sys");
+      playSound("start");
+      render();
+    }
+
+    function endGame(playerWon) {
+      phase = "gameover";
+      playerWonGame = playerWon;
+      resultBanner.hidden = false;
+      resultBanner.classList.toggle("is-victory", playerWon);
+      resultBanner.classList.toggle("is-defeat", !playerWon);
+      resultKicker.textContent = playerWon ? "TOTAL VICTORY · 制海權確立" : "FLEET LOST · 戰局失利";
+      resultMark.textContent = playerWon ? "⚓" : "⚠";
+      resultTitle.textContent = playerWon ? "大獲全勝！" : "艦隊全滅";
+      resultCaption.textContent = playerWon ? "敵方艦隊全數沉沒" : "我方艦隊已全數沉沒";
+      isPlayerTurn = false;
+      isInputLocked = false;
+      playerCombo = false;
+      clearTimers();
+      const ai = profile();
+      if (playerWon) {
+        playSound("win");
+        updateStatus(`🎉 恭喜勝利！你徹底擊敗了「${ai.name}」的艦隊！`);
+        log(`戰局結束：我方擊敗 ${ai.name}，獲得勝利！`, "sys");
+      } else {
+        playSound("lose");
+        updateStatus(`💥 戰敗了！你的艦隊已被「${ai.name}」全數擊沉，按「重新開始」再戰！`);
+        log(`戰局結束：${ai.name} 獲得勝利。`, "sys");
+      }
+      render();
+    }
+
+    function resetGame() {
+      clearTimers();
+      phase = "setup";
+      playerWonGame = false;
+      resultBanner.hidden = true;
+      resultBanner.classList.remove("is-victory", "is-defeat");
+      isHorizontal = true;
+      selectedShipId = "battleship";
+      playerShips = createShips();
+      enemyShips = createShips();
+      playerCells = createBoard();
+      enemyCells = createBoard();
+      isPlayerTurn = true;
+      isInputLocked = false;
+      playerCombo = false;
+      lastAiShot = null;
+      logList.replaceChildren();
+      const ai = profile();
+      updateStatus("請放置：戰艦（長度 4）｜船隻不可相鄰");
+      log(`新戰局開始！目前對手：${ai.name}（${ai.level}）。`, "sys");
+      render();
+    }
+
+    rotateBtn.addEventListener("click", rotate);
+    randomBtn.addEventListener("click", randomizePlayerFleet);
+    resetBtn.addEventListener("click", resetGame);
+    startBtn.addEventListener("click", startBattle);
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "🔊 音效：開" : "🔇 音效：關";
+      soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+      if (soundEnabled) playSound("place");
+    });
+    playerBoardEl.addEventListener("pointerleave", clearPreview);
+    document.addEventListener("keydown", (event) => {
+      if (event.key.toLowerCase() === "r" && phase === "setup") rotate();
+    });
+
+    if (!window.AudioContext && !window.webkitAudioContext) {
+      soundEnabled = false;
+      soundBtn.disabled = true;
+      soundBtn.textContent = "🔇 音效不支援";
+      soundBtn.setAttribute("aria-pressed", "false");
+    }
+
+    render();
+    updateStatus("請放置：戰艦（長度 4）｜船隻不可相鄰");
+    log(`新戰局開始！目前對手：${profile().name}（${profile().level}）。`, "sys");
+  </script>
+</body>
+</html>
