@@ -195,6 +195,96 @@
       gap: 8px;
     }
 
+    .settings-row,
+    .fleet-config-heading,
+    .fleet-count-control {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .settings-row label,
+    .fleet-config-heading strong {
+      font-weight: 750;
+    }
+
+    .settings-row select {
+      min-height: 40px;
+      border: 1px solid var(--grid);
+      border-radius: var(--radius);
+      padding: 7px 10px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+    }
+
+    .fleet-config {
+      display: grid;
+      gap: 9px;
+      border-top: 1px dashed #E5E7EB;
+      padding-top: 12px;
+    }
+
+    .fleet-config-heading {
+      justify-content: space-between;
+    }
+
+    .fleet-config-heading button {
+      min-height: 34px;
+      padding: 5px 10px;
+      font-size: 0.82rem;
+    }
+
+    .fleet-config-hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    .fleet-options {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+      gap: 8px;
+    }
+
+    .fleet-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      border: 1px solid var(--grid);
+      border-radius: 12px;
+      padding: 7px 9px;
+      background: #F7FAFC;
+      font-size: 0.82rem;
+    }
+
+    .fleet-option-label {
+      min-width: 0;
+      line-height: 1.35;
+    }
+
+    .fleet-count-control {
+      flex-wrap: nowrap;
+      gap: 4px;
+    }
+
+    .fleet-count-control button {
+      min-width: 30px;
+      min-height: 30px;
+      border-radius: 9px;
+      padding: 2px 6px;
+      line-height: 1;
+    }
+
+    .fleet-count {
+      min-width: 1.25em;
+      text-align: center;
+      font-weight: 800;
+    }
+
     .sound-row {
       display: flex;
       flex-wrap: wrap;
@@ -876,6 +966,29 @@
       }
     }
 
+    @media (max-width: 480px) {
+      .fleet-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .fleet-option {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: center;
+        gap: 5px;
+        min-height: 64px;
+      }
+
+      .fleet-option-label {
+        white-space: nowrap;
+        font-size: 0.75rem;
+      }
+
+      .fleet-count-control {
+        justify-content: flex-end;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *,
       *::before,
@@ -1019,6 +1132,21 @@
 
     .difficulty-row {
       border-top-color: #203F54;
+    }
+
+    .settings-row select,
+    .fleet-option {
+      border-color: #2A4B61;
+      background: linear-gradient(145deg, #142B3D, #102333);
+      color: #D1E3EF;
+    }
+
+    .fleet-config {
+      border-top-color: #203F54;
+    }
+
+    .fleet-config-hint {
+      color: #8AA6B8;
     }
 
     .difficulty-label,
@@ -1427,6 +1555,18 @@
       <div class="sound-row">
         <button type="button" id="soundBtn" aria-pressed="true">🔊 音效：開</button>
       </div>
+      <div class="settings-row">
+        <label for="boardSizeSelect">🧭 海域大小：</label>
+        <select id="boardSizeSelect" aria-label="海域大小"></select>
+      </div>
+      <section class="fleet-config" aria-label="設定船艦組合">
+        <div class="fleet-config-heading">
+          <strong>🚢 船艦組合</strong>
+          <button type="button" id="recommendFleetBtn">套用推薦配置</button>
+        </div>
+        <p class="fleet-config-hint" id="fleetConfigHint"></p>
+        <div class="fleet-options" id="fleetOptions"></div>
+      </section>
       <div class="difficulty-row">
         <span class="difficulty-label">🤖 對手難度：</span>
         <div class="difficulty-options" id="difficultyOptions" role="group" aria-label="對手難度"></div>
@@ -1456,7 +1596,7 @@
           <span class="board-state" id="playerBadge"></span>
         </div>
         <div class="board-frame">
-          <div class="board-grid" id="playerBoard" tabindex="-1" aria-label="我方 8 乘 8 海域"></div>
+          <div class="board-grid" id="playerBoard" tabindex="-1" aria-label="我方海域"></div>
         </div>
         <ul class="fleet-status" id="playerFleet" aria-label="我方艦隊"></ul>
       </section>
@@ -1468,7 +1608,7 @@
           <span class="opponent-waiting" id="opponentWaiting" aria-hidden="true">⏳ 對手行動中</span>
         </div>
         <div class="board-frame">
-          <div class="board-grid" id="enemyBoard" tabindex="-1" aria-label="敵方 8 乘 8 海域"></div>
+          <div class="board-grid" id="enemyBoard" tabindex="-1" aria-label="敵方海域"></div>
         </div>
         <ul class="fleet-status" id="enemyFleet" aria-label="敵方艦隊"></ul>
       </section>
@@ -1484,20 +1624,31 @@
   <script>
     "use strict";
 
-    const SIZE = 8;
-    const ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const MIN_BOARD_SIZE = 5;
+    const MAX_BOARD_SIZE = 10;
+    const MAX_FLEET_CELL_RATIO = 1 / 3;
+    const ROWS = "ABCDEFGHIJ";
     const PLAYER_SHOT_COOLDOWN = 250;
     const AI_DELAY_FIRST = 850;
     const AI_DELAY_HIT = 1150;
     const AI_DELAY_SUNK = 1500;
     const AI_HANDOVER_DELAY = 550;
 
-    const SHIP_DEFINITIONS = [
+    const SHIP_TYPES = [
+      { id: "carrier", name: "航空母艦", size: 5 },
       { id: "battleship", name: "戰艦", size: 4 },
       { id: "cruiser", name: "巡洋艦", size: 3 },
-      { id: "submarine", name: "潛水艇", size: 3 },
       { id: "destroyer", name: "驅逐艦", size: 2 }
     ];
+
+    const RECOMMENDED_FLEETS = {
+      5: { carrier: 0, battleship: 0, cruiser: 1, destroyer: 1 },
+      6: { carrier: 0, battleship: 1, cruiser: 1, destroyer: 0 },
+      7: { carrier: 0, battleship: 1, cruiser: 1, destroyer: 1 },
+      8: { carrier: 0, battleship: 1, cruiser: 1, destroyer: 1 },
+      9: { carrier: 1, battleship: 1, cruiser: 1, destroyer: 1 },
+      10: { carrier: 1, battleship: 1, cruiser: 1, destroyer: 1 }
+    };
 
     const AI_PROFILES = {
       easy: {
@@ -1534,6 +1685,10 @@
     const opponentWaiting = document.getElementById("opponentWaiting");
     const opponentDescription = document.getElementById("opponentDescription");
     const difficultyOptions = document.getElementById("difficultyOptions");
+    const boardSizeSelect = document.getElementById("boardSizeSelect");
+    const recommendFleetBtn = document.getElementById("recommendFleetBtn");
+    const fleetConfigHint = document.getElementById("fleetConfigHint");
+    const fleetOptions = document.getElementById("fleetOptions");
     const logList = document.getElementById("logList");
     const resultBanner = document.getElementById("resultBanner");
     const resultKicker = document.getElementById("resultKicker");
@@ -1544,9 +1699,12 @@
     let phase = "setup";
     let playerWonGame = false;
     let isHorizontal = true;
-    let selectedShipId = "battleship";
+    let boardSize = 8;
+    let fleetComposition = recommendedFleet(boardSize);
+    let selectedShipId = null;
     let difficulty = "normal";
     let playerShips = createShips();
+    selectedShipId = playerShips[0] ? playerShips[0].id : null;
     let enemyShips = createShips();
     let playerCells = createBoard();
     let enemyCells = createBoard();
@@ -1561,18 +1719,34 @@
     let soundEnabled = true;
     let audioContext = null;
 
+    function recommendedFleet(size) {
+      return { ...RECOMMENDED_FLEETS[size] };
+    }
+
+    function fleetCellCount(composition) {
+      return SHIP_TYPES.reduce((total, type) => total + type.size * composition[type.id], 0);
+    }
+
+    function maxFleetCells() {
+      return Math.floor(boardSize * boardSize * MAX_FLEET_CELL_RATIO);
+    }
+
     function createShips() {
-      return SHIP_DEFINITIONS.map((definition) => ({
-        ...definition,
-        positions: [],
-        hits: 0,
-        sunk: false
-      }));
+      return SHIP_TYPES.flatMap((type) =>
+        Array.from({ length: fleetComposition[type.id] }, (_, index) => ({
+          ...type,
+          id: `${type.id}-${index + 1}`,
+          name: fleetComposition[type.id] > 1 ? `${type.name} ${index + 1}` : type.name,
+          positions: [],
+          hits: 0,
+          sunk: false
+        }))
+      );
     }
 
     function createBoard() {
-      return Array.from({ length: SIZE }, () =>
-        Array.from({ length: SIZE }, () => ({
+      return Array.from({ length: boardSize }, () =>
+        Array.from({ length: boardSize }, () => ({
           shipId: null,
           hit: false,
           autoCleared: false
@@ -1589,7 +1763,7 @@
     }
 
     function inBounds(r, c) {
-      return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+      return r >= 0 && r < boardSize && c >= 0 && c < boardSize;
     }
 
     function randomItem(items) {
@@ -1777,17 +1951,17 @@
     }
 
     function randomizeFleet(ships) {
-      while (true) {
+      for (let fleetAttempt = 0; fleetAttempt < 100; fleetAttempt += 1) {
         const board = createBoard();
-        const attemptShips = createShips();
+        const attemptShips = createShips().sort((a, b) => b.size - a.size);
         let success = true;
 
         for (let i = 0; i < attemptShips.length; i += 1) {
           const ship = attemptShips[i];
           let placed = false;
-          for (let attempt = 0; attempt < 200; attempt += 1) {
-            const r = Math.floor(Math.random() * SIZE);
-            const c = Math.floor(Math.random() * SIZE);
+          for (let attempt = 0; attempt < 500; attempt += 1) {
+            const r = Math.floor(Math.random() * boardSize);
+            const c = Math.floor(Math.random() * boardSize);
             const horizontal = Math.random() < 0.5;
             const positions = placementCells(r, c, ship, horizontal);
             if (!canPlace(board, positions)) continue;
@@ -1811,6 +1985,93 @@
           return board;
         }
       }
+      return null;
+    }
+
+    function renderFleetOptions() {
+      fleetOptions.replaceChildren();
+      const currentCells = fleetCellCount(fleetComposition);
+      fleetConfigHint.textContent =
+        `更換棋盤會自動套用推薦配置；每種船艦可自行增減。目前佔用 ${currentCells} 格` +
+        `（上限 ${maxFleetCells()} 格，約棋盤 1/3），` +
+        `尚可增加 ${maxFleetCells() - currentCells} 格。`;
+
+      for (const type of SHIP_TYPES) {
+        const option = document.createElement("div");
+        option.className = "fleet-option";
+
+        const label = document.createElement("span");
+        label.className = "fleet-option-label";
+        label.textContent = `${type.name}（${type.size} 格）`;
+        option.append(label);
+
+        const controls = document.createElement("div");
+        controls.className = "fleet-count-control";
+        const count = fleetComposition[type.id];
+        const totalShips = Object.values(fleetComposition).reduce((sum, value) => sum + value, 0);
+
+        for (const delta of [-1, 1]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.typeId = type.id;
+          button.dataset.delta = String(delta);
+          button.textContent = delta < 0 ? "-" : "+";
+          button.setAttribute("aria-label", `${delta < 0 ? "減少" : "增加"}${type.name}`);
+          const nextCells = currentCells + delta * type.size;
+          button.disabled = phase !== "setup" ||
+            (delta < 0 && (count === 0 || totalShips <= 1)) ||
+            (delta > 0 && (count >= boardSize || nextCells > maxFleetCells()));
+          button.addEventListener("click", () => adjustFleetCount(type.id, delta));
+          controls.append(button);
+        }
+
+        const countLabel = document.createElement("output");
+        countLabel.className = "fleet-count";
+        countLabel.textContent = String(count);
+        countLabel.setAttribute("aria-label", `${type.name}數量`);
+        controls.append(countLabel);
+        option.append(controls);
+        fleetOptions.append(option);
+      }
+    }
+
+    function resetFleetSetup() {
+      playerShips = createShips();
+      enemyShips = createShips();
+      playerCells = createBoard();
+      enemyCells = createBoard();
+      selectedShipId = playerShips[0] ? playerShips[0].id : null;
+      refreshSetupStatus();
+    }
+
+    function adjustFleetCount(typeId, delta) {
+      if (phase !== "setup") return;
+      const type = SHIP_TYPES.find((item) => item.id === typeId);
+      if (!type) return;
+      const nextCount = fleetComposition[typeId] + delta;
+      if (nextCount < 0 || nextCount > boardSize) return;
+
+      const nextComposition = { ...fleetComposition, [typeId]: nextCount };
+      const totalShips = Object.values(nextComposition).reduce((sum, value) => sum + value, 0);
+      if (totalShips < 1 || fleetCellCount(nextComposition) > maxFleetCells()) return;
+
+      fleetComposition = nextComposition;
+      resetFleetSetup();
+    }
+
+    function applyRecommendedFleet() {
+      if (phase !== "setup") return;
+      fleetComposition = recommendedFleet(boardSize);
+      resetFleetSetup();
+    }
+
+    function changeBoardSize() {
+      const nextSize = Number(boardSizeSelect.value);
+      if (!Number.isInteger(nextSize) || nextSize < MIN_BOARD_SIZE || nextSize > MAX_BOARD_SIZE) return;
+      if (nextSize === boardSize || phase !== "setup") return;
+      boardSize = nextSize;
+      fleetComposition = recommendedFleet(boardSize);
+      resetGame();
     }
 
     function renderDifficulty() {
@@ -1892,24 +2153,26 @@
 
     function renderBoard(element, board, ships, side) {
       element.replaceChildren();
+      element.style.gridTemplateColumns = `24px repeat(${boardSize}, minmax(0, 1fr))`;
+      element.setAttribute("aria-label", `${side === "player" ? "我方" : "敵方"} ${boardSize} 乘 ${boardSize} 海域`);
       const corner = document.createElement("span");
       corner.className = "axis-corner";
       corner.setAttribute("aria-hidden", "true");
       element.append(corner);
 
-      for (let c = 0; c < SIZE; c += 1) {
+      for (let c = 0; c < boardSize; c += 1) {
         const label = document.createElement("span");
         label.className = "axis-label";
         label.textContent = String(c + 1);
         element.append(label);
       }
 
-      for (let r = 0; r < SIZE; r += 1) {
+      for (let r = 0; r < boardSize; r += 1) {
         const rowLabel = document.createElement("span");
         rowLabel.className = "axis-label";
         rowLabel.textContent = ROWS[r];
         element.append(rowLabel);
-        for (let c = 0; c < SIZE; c += 1) {
+        for (let c = 0; c < boardSize; c += 1) {
           element.append(cellDisplay(board, ships, r, c, side));
         }
       }
@@ -1977,6 +2240,16 @@
         };
       } else if (activeElement && activeElement.closest && activeElement.closest("#difficultyOptions")) {
         focusTarget = { type: "difficulty" };
+      } else if (activeElement === boardSizeSelect) {
+        focusTarget = { type: "boardSize" };
+      } else if (activeElement === recommendFleetBtn) {
+        focusTarget = { type: "recommendedFleet" };
+      } else if (activeElement && activeElement.dataset && activeElement.dataset.typeId && activeElement.dataset.delta) {
+        focusTarget = {
+          type: "fleetCount",
+          typeId: activeElement.dataset.typeId,
+          delta: activeElement.dataset.delta
+        };
       } else if (activeElement && activeElement.dataset && activeElement.dataset.shipId) {
         focusTarget = { type: "ship", shipId: activeElement.dataset.shipId };
       }
@@ -1986,8 +2259,12 @@
       rotateBtn.textContent = `方向：${isHorizontal ? "水平" : "垂直"} (R)`;
       rotateBtn.disabled = phase !== "setup";
       randomBtn.disabled = phase !== "setup";
+      boardSizeSelect.disabled = phase !== "setup";
+      recommendFleetBtn.disabled = phase !== "setup";
       startBtn.disabled = phase !== "setup" || !allPlaced(playerShips);
+      boardSizeSelect.value = String(boardSize);
       renderDifficulty();
+      renderFleetOptions();
       renderBadges();
       renderBoard(playerBoardEl, playerCells, playerShips, "player");
       renderBoard(enemyBoardEl, enemyCells, enemyShips, "enemy");
@@ -2004,6 +2281,18 @@
         }
       } else if (focusTarget && focusTarget.type === "difficulty") {
         difficultyOptions.querySelector("button[aria-pressed=\"true\"]").focus({ preventScroll: true });
+      } else if (focusTarget && focusTarget.type === "boardSize") {
+        boardSizeSelect.focus({ preventScroll: true });
+      } else if (focusTarget && focusTarget.type === "recommendedFleet") {
+        recommendFleetBtn.focus({ preventScroll: true });
+      } else if (focusTarget && focusTarget.type === "fleetCount") {
+        let button = fleetOptions.querySelector(
+          `[data-type-id="${focusTarget.typeId}"][data-delta="${focusTarget.delta}"]`
+        );
+        if (!button || button.disabled) {
+          button = fleetOptions.querySelector(`[data-type-id="${focusTarget.typeId}"]:not(:disabled)`);
+        }
+        if (button) button.focus({ preventScroll: true });
       } else if (focusTarget && focusTarget.type === "ship") {
         const chip = playerFleetEl.querySelector(`[data-ship-id="${focusTarget.shipId}"]`);
         if (chip) chip.focus({ preventScroll: true });
@@ -2094,7 +2383,12 @@
 
     function randomizePlayerFleet() {
       if (phase !== "setup") return;
-      playerCells = randomizeFleet(playerShips);
+      const randomizedBoard = randomizeFleet(playerShips);
+      if (!randomizedBoard) {
+        updateStatus("無法依目前船艦組合完成隨機佈陣，請調整組合後再試。");
+        return;
+      }
+      playerCells = randomizedBoard;
       selectedShipId = null;
       refreshSetupStatus();
     }
@@ -2198,8 +2492,8 @@
 
     function activeAiHits() {
       const active = [];
-      for (let r = 0; r < SIZE; r += 1) {
-        for (let c = 0; c < SIZE; c += 1) {
+      for (let r = 0; r < boardSize; r += 1) {
+        for (let c = 0; c < boardSize; c += 1) {
           const cell = playerCells[r][c];
           const ship = cell.shipId ? shipById(playerShips, cell.shipId) : null;
           if (cell.hit && ship && !ship.sunk) active.push({ r, c });
@@ -2210,8 +2504,8 @@
 
     function allUnhitPlayerCells() {
       const cells = [];
-      for (let r = 0; r < SIZE; r += 1) {
-        for (let c = 0; c < SIZE; c += 1) {
+      for (let r = 0; r < boardSize; r += 1) {
+        for (let c = 0; c < boardSize; c += 1) {
           if (!playerCells[r][c].hit) cells.push({ r, c });
         }
       }
@@ -2325,12 +2619,12 @@
     }
 
     function hardHuntShot(allUnhit) {
-      const heat = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+      const heat = Array.from({ length: boardSize }, () => Array(boardSize).fill(0));
       const unsunkShips = playerShips.filter((ship) => !ship.sunk);
       for (const ship of unsunkShips) {
         for (const horizontal of [true, false]) {
-          for (let r = 0; r < SIZE; r += 1) {
-            for (let c = 0; c < SIZE; c += 1) {
+          for (let r = 0; r < boardSize; r += 1) {
+            for (let c = 0; c < boardSize; c += 1) {
               const positions = placementCells(r, c, ship, horizontal);
               if (!positions || positions.some((pos) => playerCells[pos.r][pos.c].hit)) continue;
               addHeatSpan(heat, positions, true);
@@ -2347,14 +2641,14 @@
     }
 
     function hardTargetShot(allUnhit, activeHits) {
-      const heat = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+      const heat = Array.from({ length: boardSize }, () => Array(boardSize).fill(0));
       const activeSet = new Set(activeHits.map((pos) => `${pos.r},${pos.c}`));
       const unsunkShips = playerShips.filter((ship) => !ship.sunk);
 
       for (const ship of unsunkShips) {
         for (const horizontal of [true, false]) {
-          for (let r = 0; r < SIZE; r += 1) {
-            for (let c = 0; c < SIZE; c += 1) {
+          for (let r = 0; r < boardSize; r += 1) {
+            for (let c = 0; c < boardSize; c += 1) {
               const positions = placementCells(r, c, ship, horizontal);
               if (!positions) continue;
               if (positions.some((pos) => {
@@ -2472,7 +2766,12 @@
 
     function startBattle() {
       if (phase !== "setup" || !allPlaced(playerShips)) return;
-      enemyCells = randomizeFleet(enemyShips);
+      const generatedEnemyCells = randomizeFleet(enemyShips);
+      if (!generatedEnemyCells) {
+        updateStatus("敵方艦隊無法自動部署，請調整船艦組合後再試。");
+        return;
+      }
+      enemyCells = generatedEnemyCells;
       phase = "battle";
       isPlayerTurn = true;
       isInputLocked = false;
@@ -2519,8 +2818,8 @@
       resultBanner.hidden = true;
       resultBanner.classList.remove("is-victory", "is-defeat");
       isHorizontal = true;
-      selectedShipId = "battleship";
       playerShips = createShips();
+      selectedShipId = playerShips[0] ? playerShips[0].id : null;
       enemyShips = createShips();
       playerCells = createBoard();
       enemyCells = createBoard();
@@ -2530,15 +2829,16 @@
       lastAiShot = null;
       logList.replaceChildren();
       const ai = profile();
-      updateStatus("請放置：戰艦（長度 4）｜船隻不可相鄰");
+      refreshSetupStatus();
       log(`新戰局開始！目前對手：${ai.name}（${ai.level}）。`, "sys");
-      render();
     }
 
     rotateBtn.addEventListener("click", rotate);
     randomBtn.addEventListener("click", randomizePlayerFleet);
     resetBtn.addEventListener("click", resetGame);
     startBtn.addEventListener("click", startBattle);
+    boardSizeSelect.addEventListener("change", changeBoardSize);
+    recommendFleetBtn.addEventListener("click", applyRecommendedFleet);
     soundBtn.addEventListener("click", () => {
       soundEnabled = !soundEnabled;
       soundBtn.textContent = soundEnabled ? "🔊 音效：開" : "🔇 音效：關";
@@ -2557,8 +2857,14 @@
       soundBtn.setAttribute("aria-pressed", "false");
     }
 
-    render();
-    updateStatus("請放置：戰艦（長度 4）｜船隻不可相鄰");
+    for (let size = MIN_BOARD_SIZE; size <= MAX_BOARD_SIZE; size += 1) {
+      const option = document.createElement("option");
+      option.value = String(size);
+      option.textContent = `${size} × ${size}`;
+      boardSizeSelect.append(option);
+    }
+
+    refreshSetupStatus();
     log(`新戰局開始！目前對手：${profile().name}（${profile().level}）。`, "sys");
   </script>
 </body>
