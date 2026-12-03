@@ -139,10 +139,25 @@
     .option-row { display:flex; flex-wrap:wrap; gap:6px; }
     .option { min-height:38px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); padding:7px 9px; font-size:.82rem; }
     .option.selected { border-color:#0ea5e9; background:#12344d; color:#e0f2fe; }
+    #statsModal .modal { width:min(680px,100%); }
     .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
-    .stat-card { border:1px solid var(--border); border-radius:8px; padding:9px 5px; text-align:center; background:var(--surface-2); }
-    .stat-card b { display:block; font-size:1.15rem; }
-    .dist-title { margin:13px 0 7px; font-weight:800; }
+    .stat-card { min-height:68px; display:flex; flex-direction:column; justify-content:center; border:1px solid var(--border); border-radius:9px; padding:8px 5px; text-align:center; background:linear-gradient(145deg,var(--surface-2),var(--surface)); }
+    .stat-card b { display:block; color:#f8fafc; font-size:1.22rem; font-variant-numeric:tabular-nums; }
+    .stat-card span { color:var(--text-muted); font-size:.74rem; }
+    .stats-section-title { margin:17px 0 7px; font-size:.9rem; font-weight:800; }
+    .stats-note { margin:0 0 9px; color:var(--text-muted); font-size:.75rem; line-height:1.45; }
+    .stats-filter { display:flex; align-items:center; gap:8px; margin:9px 0; color:var(--text-muted); font-size:.78rem; }
+    .stats-filter select { min-height:36px; border:1px solid var(--border); border-radius:7px; padding:5px 9px; background:var(--surface-2); color:var(--text); font:inherit; }
+    .stats-breakdown { display:grid; gap:7px; }
+    .stats-row { display:grid; grid-template-columns:minmax(62px,.7fr) repeat(2,minmax(0,1.3fr)); gap:7px; align-items:stretch; }
+    .stats-row-head { color:var(--text-muted); font-size:.72rem; text-align:center; }
+    .stats-row-head > div { padding:2px 3px; }
+    .stats-difficulty { display:flex; align-items:center; font-weight:800; }
+    .stats-mode-cell { min-width:0; border:1px solid var(--border); border-radius:8px; padding:7px 8px; background:var(--surface-2); }
+    .stats-mode-cell b { display:block; font-size:.82rem; font-variant-numeric:tabular-nums; }
+    .stats-mode-cell span { color:var(--text-muted); font-size:.7rem; }
+    .stats-mode-cell.empty { display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:.73rem; }
+    .dist-title { margin:17px 0 7px; font-size:.9rem; font-weight:800; }
     .dist-row { display:grid; grid-template-columns:38px 1fr 34px; align-items:center; gap:7px; margin:5px 0; }
     .bar-track { height:12px; border-radius:999px; overflow:hidden; background:var(--surface-2); }
     .bar { height:100%; min-width:0; border-radius:999px; background:#38bdf8; }
@@ -162,6 +177,9 @@
       .header-actions { flex-shrink:0; gap:3px; }
       .icon-btn { min-width:32px; height:34px; padding:0 5px; }
       #colorBtn { padding:0 6px; font-size:.78rem; }
+      .stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .stats-row { grid-template-columns:54px repeat(2,minmax(0,1fr)); gap:4px; }
+      .stats-mode-cell { padding:6px 5px; }
     }
     @media (max-width:360px) {
       .app { padding-right:8px; padding-left:8px; }
@@ -243,7 +261,7 @@
   </div>
 
   <div class="modal-backdrop" id="statsModal" role="dialog" aria-modal="true">
-    <div class="modal">
+    <div class="modal stats-modal">
       <div class="modal-head"><h2>個人戰績統計</h2><button class="icon-btn close-btn" data-close>×</button></div>
       <div class="modal-body" id="statsBody"></div>
     </div>
@@ -255,14 +273,51 @@
   <script>
   (() => {
     "use strict";
-    const SETTINGS_KEY="etl_settings", STATS_KEY="etl_stats";
+    const SETTINGS_KEY="etl_settings", STATS_KEY="etl_stats", LEGACY_STATS_KEY="etl_stats_v1";
     const defaults={difficulty:"standard",maxAttempts:8,strictMode:false,colorblind:false,showSymbols:false,keyboardHints:true};
-    const statsDefault={played:0,wins:0,streak:0,maxStreak:0,dist:{}};
+    const createAttemptStats=()=>({played:0,wins:0,dist:{}});
+    const createModeStats=()=>({played:0,wins:0,dist:{},byAttempts:{"6":createAttemptStats(),"8":createAttemptStats(),unlimited:createAttemptStats()}});
+    const createDifficultyStats=()=>({
+      basic:{byMode:{show:createModeStats(),strict:createModeStats()}},
+      standard:{byMode:{show:createModeStats(),strict:createModeStats()}},
+      hard:{byMode:{show:createModeStats(),strict:createModeStats()}}
+    });
+    const statsDefault={schemaVersion:3,played:0,wins:0,streak:0,maxStreak:0,dist:{},byDifficulty:createDifficultyStats()};
     const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-    function readJson(key,fallback){try{const v=localStorage.getItem(key);return v?{...fallback,...JSON.parse(v)}: {...fallback}}catch(e){return {...fallback}}}
+    function readJson(key,fallback,legacyKey){
+      try{
+        const stored=localStorage.getItem(key);
+        if(stored)return{...fallback,...JSON.parse(stored)};
+        const legacy=legacyKey&&localStorage.getItem(legacyKey);
+        if(legacy){const migrated={...fallback,...JSON.parse(legacy)};saveJson(key,migrated);return migrated}
+        return{...fallback};
+      }catch(e){return{...fallback}}
+    }
     function saveJson(key,obj){try{localStorage.setItem(key,JSON.stringify(obj))}catch(e){}} 
-    let settings=readJson(SETTINGS_KEY,defaults), stats=readJson(STATS_KEY,statsDefault);
-    const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,timerId:null,elapsed:0,running:false,rows:[]};
+    function normalizeStats(value){
+      const result={...statsDefault,...value};
+      const stored=value.byDifficulty||{};
+      result.byDifficulty=createDifficultyStats();
+      for(const difficulty of ["basic","standard","hard"]){
+        const storedModes=stored[difficulty]?.byMode||{};
+        for(const mode of ["show","strict"]){
+          const bucket=storedModes[mode]||{};
+          const storedAttempts=bucket.byAttempts||{};
+          const byAttempts={};
+          for(const limit of ["6","8","unlimited"]){
+            const attemptStats=storedAttempts[limit]||{};
+            byAttempts[limit]={...createAttemptStats(),...attemptStats,dist:{...(attemptStats.dist||{})}};
+          }
+          result.byDifficulty[difficulty].byMode[mode]={...createModeStats(),...bucket,dist:{...(bucket.dist||{})},byAttempts};
+        }
+      }
+      result.schemaVersion=3;
+      result.dist=result.dist&&typeof result.dist==="object"?result.dist:{};
+      return result;
+    }
+    let settings=readJson(SETTINGS_KEY,defaults), stats=normalizeStats(readJson(STATS_KEY,statsDefault,LEGACY_STATS_KEY));
+    let statsAttemptFilter="all";
+    const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,timerId:null,elapsed:0,running:false,rows:[],statsContext:{difficulty:"standard",mode:"show",attempts:"8"}};
     const board=$("#board"), boardWrap=$("#boardWrap");
 
     function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){const t=a%b;a=b;b=t}return a||1n}
@@ -270,7 +325,7 @@
     function fadd(a,b){return frac(a.n*b.d+b.n*a.d,a.d*b.d)} function fsub(a,b){return frac(a.n*b.d-b.n*a.d,a.d*b.d)}
     function fmul(a,b){return frac(a.n*b.n,a.d*b.d)} function fdiv(a,b){if(b.n===0n)return null;return frac(a.n*b.d,a.d*b.n)}
     function fpow(a,b){if(a.n===0n&&b===0n)return null;if(b<0n||b>30n)return null;if(a.d!==1n)return null;
-      const base=a.n;if(b===0n)return frac(1n);let r=1n,e=b;while(e>0n){if(e&1n)r*=base;e/=2n;if(r>1000000000000000n||r< -1000000000000000n)return null}return frac(r)}
+      let base=a.n,r=1n,e=b;if(b===0n)return frac(1n);while(e>0n){if(e&1n)r*=base;e/=2n;if(e>0n)base*=base;if(r>1000000000000000n||r< -1000000000000000n||base>1000000000000000n||base< -1000000000000000n)return null}return frac(r)}
 
     class Parser {
       constructor(s){this.s=s;this.i=0}
@@ -317,11 +372,17 @@
     const ri=n=>Math.floor(Math.random()*n), rr=(a,b)=>a+ri(b-a+1);
     function evalSimple(s){const r=evaluateExpression(s);if(!r.ok||r.value.d!==1n)return null;const n=Number(r.value.n);return Number.isSafeInteger(n)?n:null}
     function generateSecretEquation(difficulty){
-      for(let attempt=0;attempt<2500;attempt++){
-        const pattern=ri(5)+1;let candidate="";
+      const patterns=difficulty==="basic"?[1,1,1,2,2,3,3]:difficulty==="hard"?[2,2,3,3,4,4,5,5,6,6,6,6]:null;
+      const powerRate=difficulty==="hard"?.3:difficulty==="standard"?.1:0;
+      const bothSidesRate=difficulty==="hard"?.5:0;
+      let poweredCandidate="",plainCandidate="";
+      const hardCandidates={poweredBoth:"",poweredSingleMixed:"",poweredSingleBasic:"",plainBoth:"",plainSingleMixed:"",plainSingleBasic:""};
+      for(let attempt=0;attempt<5000;attempt++){
+        const pattern=patterns?patterns[ri(patterns.length)]:ri(5)+1;let candidate="";
         if(pattern===1){
           const a=rr(1,99),b=rr(1,99),ops=["+","-","×","÷"];
-          const op=difficulty==="standard"&&Math.random()<.22?"^":ops[ri(4)];
+          const powerChance=difficulty==="hard"?.45:.5;
+          const op=difficulty!=="basic"&&Math.random()<powerChance?"^":ops[ri(4)];
           if(op==="÷"){if(b===0||a%b!==0)continue}
           let val=null;
           if(op==="+" )val=a+b;if(op==="-" )val=a-b;if(op==="×")val=a*b;if(op==="÷")val=a/b;
@@ -329,7 +390,8 @@
           if(val<0||val>9999)continue;
           candidate=Math.random()<.5?`${a}${op}${b}=${val}`:`${val}=${a}${op}${b}`;
         }else if(pattern===2||pattern===3){
-          const lOps=difficulty==="standard"&&Math.random()<.3?["+","-","×","÷","^"]:["+","-","×","÷"];
+          const includePower=difficulty!=="basic"&&Math.random()<(difficulty==="hard"?.65:.65);
+          const lOps=includePower?["+","-","×","÷","^"]:["+","-","×","÷"];
           const op1=lOps[ri(lOps.length)],op2=lOps[ri(lOps.length)];
           const x=rr(1,20),y=rr(1,12),z=rr(1,12);const lhs=`${x}${op1}${y}${op2}${z}`;
           if(lhs.length>7)continue;
@@ -346,19 +408,71 @@
           if(method===3){const factors=[];for(let d=2;d<=lv/d&&d<=30;d++)if(lv%d===0)factors.push(d);if(!factors.length)continue;const d=factors[ri(factors.length)];rhs=`${d}×${lv/d}`}
           if(method===4){const q=Math.sqrt(lv);if(Number.isInteger(q)&&q>=2)rhs=`${q}^2`;else continue}
           if(lhs.length+1+rhs.length!==9)continue;candidate=lhs+"="+rhs;
-        }else{
-          const nums=[rr(1,9),rr(1,9),rr(1,9),rr(1,9)],ops=["+","-","×","÷"];
-          const op1=ops[ri(4)],op2=ops[ri(4)],op3=ops[ri(4)];
+        }else if(pattern===5){
+          const nums=[rr(1,9),rr(1,9),rr(1,9),rr(1,9)],ops=difficulty==="hard"?["+","-","×","÷","^"]:["+","-","×","÷"];
+          const op1=ops[ri(ops.length)],op2=ops[ri(ops.length)],op3=ops[ri(ops.length)];
           const lhs=`${nums[0]}${op1}${nums[1]}${op2}${nums[2]}${op3}${nums[3]}`;
           if(lhs.length!==7)continue;const val=evalSimple(lhs);if(val===null||val<0||val>9)continue;
           candidate=lhs+"="+val;
+        }else{
+          const a=rr(1,9),b=rr(1,9),c=rr(1,9),d=rr(1,9),e=rr(1,9);let lhs="",rhs="";
+          const form=ri(6);
+          if(form===0){lhs=`${a}^2+${b}`;rhs=`${c}×${d}`}
+          if(form===1){lhs=`${a}^2-${b}`;rhs=`${c}×${d}`}
+          if(form===2){lhs=`${a}+${b}×${c}`;rhs=`${d}^2`}
+          if(form===3){lhs=`${a}×${b}+${c}`;rhs=`${d}^2`}
+          if(form===4){lhs=`${a}+${b}×${c}`;rhs=`${d}×${e}`}
+          if(form===5){lhs=`${a}×${b}+${c}`;rhs=`${d}×${e}`}
+          const left=evalSimple(lhs),right=evalSimple(rhs);
+          if(left===null||right===null||left<0||left!==right)continue;
+          candidate=lhs+"="+rhs;
         }
         if(candidate.length===9&&validateEquation(candidate).ok){
           if(difficulty==="basic"&&candidate.includes("^"))continue;
-          return candidate;
+          if(difficulty==="hard"){
+            const [left,right]=candidate.split("=");
+            const hasBothSides=/[+\-×÷^]/.test(left)&&/[+\-×÷^]/.test(right);
+            const singleSide=hasBothSides?"":(/[+\-×÷^]/.test(left)?left:right);
+            const hasMixedPrecedence=/[+\-]/.test(singleSide)&&/[×÷]/.test(singleSide);
+            const key=`${candidate.includes("^")?"powered":"plain"}${hasBothSides?"Both":`Single${hasMixedPrecedence?"Mixed":"Basic"}`}`;
+            hardCandidates[key]=hardCandidates[key]||candidate;
+            if(hardCandidates.poweredBoth&&hardCandidates.poweredSingleMixed&&hardCandidates.poweredSingleBasic&&hardCandidates.plainBoth&&hardCandidates.plainSingleMixed&&hardCandidates.plainSingleBasic){
+              const powered=Math.random()<powerRate,bothSides=Math.random()<bothSidesRate,mixed=!bothSides&&Math.random()<.3;
+              const suffix=bothSides?"Both":`Single${mixed?"Mixed":"Basic"}`;
+              return hardCandidates[`${powered?"powered":"plain"}${suffix}`];
+            }
+          }else if(difficulty==="basic")return candidate;
+          else{
+            if(candidate.includes("^"))poweredCandidate=poweredCandidate||candidate;
+            else plainCandidate=plainCandidate||candidate;
+            if(poweredCandidate&&plainCandidate)return Math.random()<powerRate?poweredCandidate:plainCandidate;
+          }
         }
       }
-      const fb=difficulty==="standard"?["2^4+15=31","12+13=5^2","3^3=15+12","4×5^2=100","2×3+4-1=9","14+16=5×6"]:["12×3+4=40","14+16=5×6","100-12=88","144÷12=12","24÷3+11=19","15-3=24÷2"];
+      const easyFallback=["12×3+4=40","14+16=5×6","100-12=88","144÷12=12","24÷3+7=15","15-3=24÷2"];
+      const normalFallback=["2^4+15=31","12+13=5^2","3^3=15+12","4×5^2=100","2×3+4-1=9","14+16=5×6"];
+      if(difficulty==="basic")return easyFallback[ri(easyFallback.length)];
+      if(difficulty==="hard"){
+        const powered=Math.random()<powerRate,bothSides=Math.random()<bothSidesRate,mixed=!bothSides&&Math.random()<.3;
+        const suffix=bothSides?"Both":`Single${mixed?"Mixed":"Basic"}`;
+        const key=`${powered?"powered":"plain"}${suffix}`;
+        if(hardCandidates[key])return hardCandidates[key];
+        const hardFallbacks={
+          poweredBoth:["3^2+7=4×4","5^2-9=4^2","2^3+1=3^2"],
+          poweredSingleMixed:["1+1×2^2=5","2+1×2^2=6"],
+          poweredSingleBasic:["18^1-2=16","2^2+12=16"],
+          plainBoth:["14+16=5×6","2×3+6=3×4","4×5-6=2×7"],
+          plainSingleMixed:["1+2×3-4=3","2×3+4-5=5"],
+          plainSingleBasic:["21-4-5=12","8÷2×3÷4=3"]
+        };
+        const pool=hardFallbacks[key];
+        return pool[ri(pool.length)];
+      }
+      const fb=normalFallback;
+      const poweredPool=poweredCandidate?[poweredCandidate]:fb.filter(equation=>equation.includes("^"));
+      const plainPool=plainCandidate?[plainCandidate]:fb.filter(equation=>!equation.includes("^"));
+      const selectedPool=Math.random()<powerRate?poweredPool:plainPool;
+      if(selectedPool.length)return selectedPool[ri(selectedPool.length)];
       return fb[ri(fb.length)];
     }
 
@@ -401,8 +515,11 @@
       }
       updateKeyboardColors();updateStatus();
     }
+    function difficultyLabel(difficulty){
+      return difficulty==="basic"?"簡單":difficulty==="hard"?"困難":"普通";
+    }
     function updateStatus(){
-      $("#difficultyBadge").textContent=settings.difficulty==="standard"?"標準（含 ^）":"基礎（無 ^）";
+      $("#difficultyBadge").textContent=difficultyLabel(settings.difficulty);
       $("#modeBadge").textContent=settings.strictMode?"嚴格模式（須為等式）":"節目模式（可自由猜）";
       $("#hintOffBadge").hidden=settings.keyboardHints;
       const shown=state.ended?state.history.length:(state.history.length+1);
@@ -464,6 +581,11 @@
       $("#endTitle").textContent=won?`🎉 破解成功！（共 ${state.history.length} 回合，用時 ${formatTime(state.elapsed)}）`:"💀 回合耗盡，挑戰失敗";
       $("#answerText").textContent=state.target;syncBoard();
       stats.played++;if(won){stats.wins++;stats.streak++;stats.maxStreak=Math.max(stats.maxStreak,stats.streak);const n=String(state.history.length);stats.dist[n]=(stats.dist[n]||0)+1}else stats.streak=0;
+      const modeStats=stats.byDifficulty[state.statsContext.difficulty].byMode[state.statsContext.mode];
+      const attemptStats=modeStats.byAttempts[state.statsContext.attempts]||(modeStats.byAttempts[state.statsContext.attempts]=createAttemptStats());
+      modeStats.played++;
+      attemptStats.played++;
+      if(won){modeStats.wins++;attemptStats.wins++;const n=String(state.history.length);modeStats.dist[n]=(modeStats.dist[n]||0)+1;attemptStats.dist[n]=(attemptStats.dist[n]||0)+1}
       saveJson(STATS_KEY,stats);
       const accountId=window.ArcadeAccountStore.getActiveAccountId() || window.ArcadeAccountStore.LOCAL_ACCOUNT_ID;
       window.ArcadeGameStore.saveGameRecord(accountId,"equation-traffic-light",{
@@ -485,7 +607,7 @@
       }
     }
     function newGame(showToast=false){
-      stopTimer();state.target=generateSecretEquation(settings.difficulty);state.history=[];state.cursor=0;state.current=new Array(9).fill("");state.ended=false;state.won=false;state.elapsed=0;state.running=false;$("#timer").textContent="00:00";$("#endBanner").classList.remove("show");$("#boardMessage").textContent="請開始破解秘密方程式";ensureRows();applyTheme();syncBoard();
+      stopTimer();state.statsContext={difficulty:settings.difficulty,mode:settings.strictMode?"strict":"show",attempts:settings.maxAttempts===0?"unlimited":String(settings.maxAttempts)};state.target=generateSecretEquation(settings.difficulty);state.history=[];state.cursor=0;state.current=new Array(9).fill("");state.ended=false;state.won=false;state.elapsed=0;state.running=false;$("#timer").textContent="00:00";$("#endBanner").classList.remove("show");$("#boardMessage").textContent="請開始破解秘密方程式";ensureRows();applyTheme();syncBoard();
       if(showToast)toast("");
     }
     function applyTheme(){
@@ -499,7 +621,7 @@
         ["底端鍵盤顏色提示（即時生效）","關閉後按鍵將維持素色，不自動標記已猜字元的燈號，適合純靠記憶推演的進階挑戰",[{key:"keyboardHints",val:true,text:"開啟提示色"},{key:"keyboardHints",val:false,text:"關閉（無提示）"}]],
         ["無障礙視覺配色（即時生效）","色弱玩家建議開啟「藍／橘高對比」，能同時避開紅綠與藍黃混淆",[{key:"colorblind",val:false,text:"經典高對比（綠／黃／紅）"},{key:"colorblind",val:true,text:"色弱友善（藍／橘／灰）"}]],
         ["格子輔助符號標記（即時生效）","在格子右上角顯示 ✓（正確）、⇄（換位）、—（排除）",[{key:"showSymbols",val:true,text:"開啟輔助符號"},{key:"showSymbols",val:false,text:"關閉輔助符號"}]],
-        ["出題難度（開新局生效）","差異在於是否包含次方 ^（如 2^4+15=31）；兩種難度皆可能出現雙側運算（如 14+16=5×6）或數字在左的算式（如 40=12×3+4）",[{key:"difficulty",val:"basic",text:"基礎（無 ^）"},{key:"difficulty",val:"standard",text:"標準（含 ^）"}]],
+        ["出題難度（開新局生效）","共同規則：固定 9 格、恰好一個等號，左右結果須為相等整數。簡單：不含次方、運算較少；普通：含次方、運算較多，偶爾出現等號兩側都有運算；困難：次方約 30%；約一半題目等號兩側都有運算；單側連續運算題中，約 30% 混合乘除與加減（先乘除後加減）。",[{key:"difficulty",val:"basic",text:"簡單"},{key:"difficulty",val:"standard",text:"普通"},{key:"difficulty",val:"hard",text:"困難"}]],
         ["回合數上限（開新局生效）","",[{key:"maxAttempts",val:6,text:"6 回合"},{key:"maxAttempts",val:8,text:"8 回合"},{key:"maxAttempts",val:0,text:"無限回合"}]],
         ["猜測輸入檢查（即時生效）","節目原版允許隨意拼字探路；嚴格模式只允許合法整數等式",[{key:"strictMode",val:false,text:"節目模式（自由輸入）"},{key:"strictMode",val:true,text:"嚴格模式（須為等式）"}]]
       ];
@@ -513,10 +635,24 @@
     }
     function renderStats(){
       const winRate=stats.played?Math.round(stats.wins/stats.played*100)+"%":"0%";
-      let rows=Object.keys(stats.dist).map(Number).filter(n=>n>=1).sort((a,b)=>a-b);
-      if(!rows.length)rows=[1,2,3,4,5,6,7,8];
-      const max=Math.max(1,...rows.map(r=>stats.dist[String(r)]||0));
-      $("#statsBody").innerHTML=`<div class="stat-grid"><div class="stat-card"><b>${stats.played}</b>總局數</div><div class="stat-card"><b>${winRate}</b>勝率</div><div class="stat-card"><b>${stats.streak}</b>目前連勝</div><div class="stat-card"><b>${stats.maxStreak}</b>最高連勝</div></div><div class="dist-title">猜中回合分佈</div>${rows.map(r=>{const c=stats.dist[String(r)]||0;return`<div class="dist-row"><span>${r}回</span><div class="bar-track"><div class="bar" style="width:${c/max*100}%"></div></div><span>${c}</span></div>`}).join("")}`;
+      const difficultyRows=[["basic","簡單"],["standard","普通"],["hard","困難"]];
+      const modeRows=[["show","節目模式"],["strict","嚴格模式"]];
+      const attemptLabels={all:"全部", "6":"6 回合","8":"8 回合",unlimited:"不限回合"};
+      const selectedStats=(difficulty,mode)=>{
+        const bucket=stats.byDifficulty[difficulty].byMode[mode];
+        return statsAttemptFilter==="all"?bucket:bucket.byAttempts[statsAttemptFilter]||createAttemptStats();
+      };
+      const breakdown=difficultyRows.map(([difficulty,label])=>`<div class="stats-row"><div class="stats-difficulty">${label}</div>${modeRows.map(([mode])=>{const bucket=selectedStats(difficulty,mode);if(!bucket.played)return`<div class="stats-mode-cell empty">尚無紀錄</div>`;const rate=Math.round(bucket.wins/bucket.played*100);return`<div class="stats-mode-cell"><b>${bucket.wins} 勝 / ${bucket.played} 局</b><span>勝率 ${rate}%</span></div>`}).join("")}</div>`).join("");
+      const distribution={};
+      if(statsAttemptFilter==="all")Object.assign(distribution,stats.dist);
+      else for(const [difficulty]of difficultyRows)for(const [mode]of modeRows)for(const [round,count]of Object.entries(selectedStats(difficulty,mode).dist))distribution[round]=(distribution[round]||0)+count;
+      let rows=Object.keys(distribution).map(Number).filter(n=>n>=1).sort((a,b)=>a-b);
+      if(!rows.length)rows=statsAttemptFilter==="6"?[1,2,3,4,5,6]:[1,2,3,4,5,6,7,8];
+      const max=Math.max(1,...rows.map(r=>distribution[String(r)]||0));
+      $("#statsBody").innerHTML=`<div class="stat-grid"><div class="stat-card"><b>${stats.played}</b><span>總局數</span></div><div class="stat-card"><b>${winRate}</b><span>勝率</span></div><div class="stat-card"><b>${stats.streak}</b><span>目前連勝</span></div><div class="stat-card"><b>${stats.maxStreak}</b><span>最高連勝</span></div></div><div class="stats-section-title">難度 × 模式</div><p class="stats-note">上方總覽與總體回合分布保留舊紀錄；難度、模式與回合上限分類自此版本起累積。</p><label class="stats-filter">回合上限<select id="statsAttemptFilter"><option value="all">全部</option><option value="6">6 回合</option><option value="8">8 回合</option><option value="unlimited">不限回合</option></select></label><div class="stats-breakdown"><div class="stats-row stats-row-head"><div>難度</div><div>節目模式</div><div>嚴格模式</div></div>${breakdown}</div><div class="dist-title">猜中回合分佈（${attemptLabels[statsAttemptFilter]}）</div>${rows.map(r=>{const c=distribution[String(r)]||0;return`<div class="dist-row"><span>${r}回</span><div class="bar-track"><div class="bar" style="width:${c/max*100}%"></div></div><span>${c}</span></div>`}).join("")}`;
+      const attemptFilter=$("#statsAttemptFilter");
+      attemptFilter.value=statsAttemptFilter;
+      attemptFilter.onchange=()=>{statsAttemptFilter=attemptFilter.value;renderStats()};
     }
     async function copyResult(){
       const result=state.won?"挑戰成功 🎉":"挑戰失敗 💀";
@@ -524,7 +660,7 @@
       if(settings.maxAttempts===0)round=`${state.history.length}/∞`;
       else if(state.won)round=`${state.history.length}/${settings.maxAttempts}`;
       else round=`${state.history.length}/${settings.maxAttempts}`;
-      const difficulty=settings.difficulty==="standard"?"標準（含 ^）":"基礎（無 ^）";
+      const difficulty=difficultyLabel(settings.difficulty);
       const mode=settings.strictMode?"嚴格模式":"節目模式";
       const hint=settings.keyboardHints?"":"・無鍵盤提示";
       const text=`方程式訊號燈｜${result}\n回合：${round}｜用時：${formatTime(state.elapsed)}\n難度：${difficulty}・${mode}${hint}`;
