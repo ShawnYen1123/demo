@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>遊戲中心</title>
+  <style>
+    :root { color-scheme:dark; --bg:#0b0e14; --surface:#151a24; --border:#2c3548; --text:#f1f5f9; --accent:#38bdf8; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100dvh; display:grid; place-items:center; background:radial-gradient(circle at top,#151c2c 0%,var(--bg) 65%); color:var(--text); font-family:"Microsoft JhengHei",system-ui,sans-serif; }
+    main { width:min(560px,calc(100% - 32px)); }
+    h1 { margin:0 0 18px; }
+    .games { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    a { min-height:110px; display:grid; place-items:center; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); text-decoration:none; font-weight:800; }
+    a:hover { border-color:var(--accent); }
+    @media (max-width:420px) { .games { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>遊戲中心</h1>
+    <div class="games">
+      <a href="./games/equation-traffic-light/index.html">方程式訊號燈</a>
+      <a href="./games/battleship/index.html">海戰棋</a>
+    </div>
+  </main>
+</body>
+</html>
