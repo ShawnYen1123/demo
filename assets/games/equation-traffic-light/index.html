@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0b0e14">
+  <title>方程式訊號燈｜單人版</title>
+  <style>
+    :root {
+      --bg:#0b0e14; --surface:#151a24; --surface-2:#1e2533; --border:#2c3548;
+      --text:#f1f5f9; --text-muted:#94a3b8; --accent:#38bdf8;
+      --tile-size:clamp(30px,min(9.5vw,6dvh),52px);
+      --green:#008a64; --green-edge:#34d399; --yellow:#facc15; --yellow-edge:#fef08a;
+      --red:#1e0e13; --red-edge:#dc2626;
+    }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html, body { width:100%; min-height:100%; overflow-x:hidden; }
+    body {
+      margin:0; background:radial-gradient(circle at top,#151c2c 0%,#0b0e14 65%);
+      color:var(--text); font-family:"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+      font-weight:600; touch-action:manipulation;
+    }
+    body.cb-mode {
+      --green:#0284c7; --green-edge:#7dd3fc; --yellow:#fb923c; --yellow-edge:#fed7aa;
+      --red:#171c26; --red-edge:#475569;
+    }
+    button { font:inherit; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+    .app { max-width:560px; min-height:100dvh; margin:0 auto; display:flex; flex-direction:column; padding:10px 12px 8px; }
+    header { display:flex; align-items:center; min-height:58px; border-bottom:1px solid var(--border); gap:10px; }
+    .title-wrap { min-width:0; flex:1; }
+    .title { display:flex; align-items:center; gap:8px; font-weight:800; font-size:1.05rem; white-space:nowrap; }
+    .lights { display:flex; gap:4px; }
+    .lights i { width:9px; height:9px; border-radius:50%; display:block; box-shadow:0 0 8px currentColor; }
+    .lights i:nth-child(1) { background:var(--green-edge); color:var(--green-edge); }
+    .lights i:nth-child(2) { background:var(--yellow-edge); color:var(--yellow-edge); }
+    .lights i:nth-child(3) { background:var(--red-edge); color:var(--red-edge); }
+    .subtitle { margin-top:2px; color:var(--text-muted); font-size:.72rem; }
+    .header-actions { display:flex; gap:5px; }
+    .icon-btn { height:38px; min-width:38px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); transition:transform .12s ease,background-color .12s ease,border-color .12s ease,box-shadow .12s ease; }
+    #restartBtn { font-weight:700; }
+    .icon-btn:active { transform:translateY(2px) scale(.96); border-color:var(--accent); background:var(--surface-2); box-shadow:inset 0 2px 4px rgba(0,0,0,.35); }
+    .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    #colorBtn { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; }
+    .color-icon { font-size:1rem; line-height:1; }
+    .color-label { font-size:.76rem; }
+    .icon-btn.active-toggle { border-color:var(--accent); background:var(--surface-2); color:var(--accent); }
+    .status { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:47px; }
+    .badges { display:flex; flex-wrap:wrap; gap:5px; }
+    .badge { border:1px solid var(--border); border-radius:999px; padding:4px 7px; background:var(--surface); color:var(--text-muted); font-size:.68rem; white-space:nowrap; }
+    .badge.warning { border-color:#fb923c; color:#fed7aa; }
+    .round-time { display:flex; align-items:baseline; gap:7px; white-space:nowrap; color:var(--text-muted); font-size:.76rem; line-height:1.2; }
+    #timer { color:var(--text); font-family:inherit; font-variant-numeric:tabular-nums; font-weight:700; line-height:1.2; letter-spacing:.02em; }
+    .board-wrap { flex:none; min-height:0; overflow-y:visible; padding:6px 0 calc(var(--tile-size) + 8px); scrollbar-width:thin; }
+    .board-message {
+      display:flex; align-items:center; justify-content:center; gap:9px; width:calc(9 * var(--tile-size) + 40px); max-width:100%;
+      height:var(--tile-size); margin:0 auto 12px; padding:0 10px;
+      border:1px solid rgba(250,204,21,.55); border-radius:8px;
+      background:linear-gradient(100deg,rgba(56,189,248,.12),rgba(250,204,21,.14),rgba(56,189,248,.12));
+      color:#fde68a; font-size:.95rem; font-weight:800; letter-spacing:.04em; line-height:1.2;
+      text-align:center; text-shadow:0 0 10px rgba(250,204,21,.45);
+      box-shadow:0 0 14px rgba(250,204,21,.16),inset 0 0 10px rgba(56,189,248,.08);
+    }
+    .board-message::before, .board-message::after { content:"✦"; color:#fef08a; font-size:.8em; text-shadow:0 0 8px rgba(250,204,21,.8); }
+    .board { display:flex; flex-direction:column; gap:6px; align-items:center; }
+    .row { display:grid; grid-template-columns:repeat(9,var(--tile-size)); gap:5px; width:max-content; }
+    .row.future { opacity:.4; transition:opacity .18s ease; }
+    .tile {
+      position:relative; width:var(--tile-size); height:var(--tile-size); display:grid; place-items:center; line-height:1;
+      border:2px solid var(--border); border-radius:8px; background:var(--surface);
+      color:var(--text); font-family:Arial,sans-serif; font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums;
+      transition:border-color .1s,background .1s; user-select:none;
+    }
+    .key-label { display:inline-block; transform:scaleX(1.15); }
+    .tile .key-label { position:absolute; inset:0; display:grid; place-items:center; line-height:1; transform:translateY(1px) scaleX(1.15); }
+    .tile.cursor { border-color:#38bdf8; background:#1a2333; box-shadow:inset 0 0 12px rgba(56,189,248,.12); }
+    .tile.cursor::before { content:""; position:absolute; bottom:5px; left:28%; width:44%; height:2px; background:#38bdf8; }
+    .tile.filled { border-color:#64748b; }
+    .tile.green { background:var(--green); border:2px solid var(--green-edge); color:#fff; box-shadow:0 0 10px rgba(16,185,129,.4); }
+    .tile.yellow { background:var(--yellow); border:2px solid var(--yellow-edge); color:#0f172a; box-shadow:0 0 10px rgba(250,204,21,.35); }
+    .tile.red { background:linear-gradient(-45deg,rgba(220,38,38,.16) 25%,transparent 25%,transparent 50%,rgba(220,38,38,.16) 50%,rgba(220,38,38,.16) 75%,transparent 75%),var(--red); background-size:5px 10px; border:2px solid var(--red-edge); color:#fca5a5; }
+    body.cb-mode .tile.green { box-shadow:0 0 10px rgba(56,189,248,.45); }
+    body.cb-mode .tile.yellow { box-shadow:0 0 10px rgba(251,146,60,.4); }
+    body.cb-mode .tile.red { background:linear-gradient(-45deg,rgba(148,163,184,.12) 25%,transparent 25%,transparent 50%,rgba(148,163,184,.12) 50%,rgba(148,163,184,.12) 75%,transparent 75%),var(--red); background-size:5px 10px; color:#94a3b8; }
+    body.show-symbols .tile.green::after, body.show-symbols .tile.yellow::after, body.show-symbols .tile.red::after {
+      content:""; position:absolute; top:1px; right:3px; font-size:.58rem; line-height:1; opacity:.85;
+    }
+    body.show-symbols .tile.green::after { content:"✓"; }
+    body.show-symbols .tile.yellow::after { content:"⇄"; }
+    body.show-symbols .tile.red::after { content:"—"; }
+    .flipTile { animation:flipTile .42s ease both; }
+    @keyframes flipTile { 0%{transform:rotateX(0)} 48%{transform:rotateX(90deg)} 100%{transform:rotateX(0)} }
+    .shake { animation:shake .35s ease; }
+    @keyframes shake { 25%{transform:translateX(-5px)} 50%{transform:translateX(5px)} 75%{transform:translateX(-3px)} }
+    .end-banner { display:none; margin:5px 0 8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); padding:9px; }
+    .end-banner.show { display:block; }
+    .end-title { font-weight:800; margin-bottom:6px; }
+    .answer-line { color:var(--text-muted); margin-bottom:8px; }
+    .answer-line code { color:#6ee7b7; background:#10251f; border-radius:5px; padding:3px 7px; font-family:ui-monospace,monospace; }
+    .end-actions { display:flex; gap:7px; }
+    .keyboard { flex:none; display:flex; flex-direction:column; gap:6px; padding-top:5px; }
+    .key-row { display:flex; justify-content:center; gap:5px; }
+    .key { position:relative; height:46px; min-width:0; flex:1; max-width:48px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-weight:800; }
+    .key-row:first-child .key { font-family:Arial,sans-serif; font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums; }
+    .key[data-key="back"] { font-size:1.4rem; font-weight:500; line-height:1; }
+    .key.operator { color:#bae6fd; }
+    .key.wide { flex:1.5; max-width:78px; }
+    .key.submit { min-width:48px; white-space:nowrap; background:#0284c7; border-color:#0ea5e9; color:#fff; }
+    .key.green { background:var(--green); border:2px solid var(--green-edge); color:#fff; }
+    .key.yellow { background:var(--yellow); border:2px solid var(--yellow-edge); color:#0f172a; }
+    .key.red { background:linear-gradient(-45deg,rgba(220,38,38,.16) 25%,transparent 25%,transparent 50%,rgba(220,38,38,.16) 50%,rgba(220,38,38,.16) 75%,transparent 75%),var(--red); background-size:4px 8px; opacity:.78; border:2px solid var(--red-edge); color:#fca5a5; }
+    body.cb-mode .key.red { background:linear-gradient(-45deg,rgba(148,163,184,.12) 25%,transparent 25%,transparent 50%,rgba(148,163,184,.12) 50%,rgba(148,163,184,.12) 75%,transparent 75%),var(--red); background-size:4px 8px; color:#94a3b8; }
+    body.show-symbols .key.green::after, body.show-symbols .key.yellow::after, body.show-symbols .key.red::after { position:absolute; content:""; top:1px; right:3px; font-size:.58rem; opacity:.85; }
+    body.show-symbols .key.green::after { content:"✓"; } body.show-symbols .key.yellow::after { content:"⇄"; } body.show-symbols .key.red::after { content:"—"; }
+    .toast { position:fixed; z-index:100; top:68px; left:50%; transform:translate(-50%,-8px); max-width:min(520px,calc(100% - 24px)); border-radius:8px; padding:9px 13px; background:#f8fafc; color:#0f172a; font-weight:700; opacity:0; pointer-events:none; }
+    .toast.show { animation:toastIn .2s ease forwards; }
+    @keyframes toastIn { to { transform:translate(-50%,0); opacity:1; } }
+    .modal-backdrop { position:fixed; z-index:80; inset:0; display:none; place-items:center; padding:16px; background:rgba(5,8,14,.78); }
+    .modal-backdrop.open { display:grid; }
+    .modal { width:min(520px,100%); max-height:88dvh; overflow-y:auto; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 20px 60px #0008; }
+    .modal-head { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center; min-height:52px; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); }
+    .modal-head h2 { margin:0; font-size:1rem; }
+    .close-btn { width:36px; height:36px; }
+    .modal-body { padding:14px; line-height:1.65; color:#dbe5f1; }
+    .modal-body code { font-family:inherit; font-size:1em; font-weight:700; color:#bae6fd; }
+    .modal-body ul { margin:6px 0; padding-left:20px; }
+    #rulesModal .modal-body { line-height:1.55; font-weight:400; }
+    #rulesModal .modal-body b { font-weight:600; }
+    #rulesModal .modal-body > p { margin:0 0 12px; }
+    #rulesModal .modal-body > ul { margin:0 0 12px; padding-left:22px; }
+    #rulesModal .modal-body li { margin:0 0 6px; padding-left:2px; }
+    #rulesModal .modal-body li:last-child { margin-bottom:0; }
+    #rulesModal .demo-row b { min-width:0; line-height:1.55; }
+    .demo-row { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; column-gap:8px; margin:0; padding:6px 0; }
+    .demo-row .tile { flex:0 0 44px; width:44px; min-width:44px; height:44px; font-size:1.25rem; }
+    .setting { border-bottom:1px solid var(--border); padding:11px 0; }
+    .setting strong, .setting-title { display:block; }
+    .setting strong + .option-row { margin-top:10px; }
+    .setting p { margin:3px 0 7px; color:var(--text-muted); font-size:.82rem; }
+    .option-row { display:flex; flex-wrap:wrap; gap:6px; }
+    .option { min-height:38px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); padding:7px 9px; font-size:.82rem; }
+    .option.selected { border-color:#0ea5e9; background:#12344d; color:#e0f2fe; }
+    .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+    .stat-card { border:1px solid var(--border); border-radius:8px; padding:9px 5px; text-align:center; background:var(--surface-2); }
+    .stat-card b { display:block; font-size:1.15rem; }
+    .dist-title { margin:13px 0 7px; font-weight:800; }
+    .dist-row { display:grid; grid-template-columns:38px 1fr 34px; align-items:center; gap:7px; margin:5px 0; }
+    .bar-track { height:12px; border-radius:999px; overflow:hidden; background:var(--surface-2); }
+    .bar { height:100%; min-width:0; border-radius:999px; background:#38bdf8; }
+    @media (max-height:700px) {
+      .app { padding:4px 10px 6px; }
+      header { min-height:46px; }
+      .status { min-height:34px; }
+      .icon-btn { height:34px; min-width:34px; }
+      .key { height:40px; }
+      .keyboard { gap:4px; padding-top:2px; }
+      .key-row { gap:4px; }
+    }
+    @media (max-width:430px) {
+      header { gap:6px; }
+      .title { gap:6px; font-size:.92rem; }
+      .subtitle { font-size:.65rem; }
+      .header-actions { flex-shrink:0; gap:3px; }
+      .icon-btn { min-width:32px; height:34px; padding:0 5px; }
+      #colorBtn { padding:0 6px; font-size:.78rem; }
+    }
+    @media (max-width:360px) {
+      .app { padding-right:8px; padding-left:8px; }
+      header { gap:4px; }
+      .title { gap:4px; font-size:.82rem; }
+      .subtitle { font-size:.6rem; }
+      .header-actions { gap:2px; }
+      .icon-btn { min-width:28px; height:32px; padding:0 4px; }
+      #colorBtn { padding:0 4px; font-size:.72rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="title-wrap">
+        <div class="title"><span class="lights"><i></i><i></i><i></i></span><span>方程式訊號燈</span></div>
+        <div class="subtitle">單人解謎模式</div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="colorBtn" title="切換色弱高對比藍橘配色"><span class="color-icon" aria-hidden="true">🎨</span><span class="color-label">配色</span></button>
+        <button class="icon-btn" id="rulesBtn" title="規則說明">？</button>
+        <button class="icon-btn" id="statsBtn" title="戰績統計">📊</button>
+        <button class="icon-btn" id="settingsBtn" title="遊戲設定">⚙️</button>
+        <button class="icon-btn" id="restartBtn" title="開新局">↻</button>
+      </div>
+    </header>
+    <div class="status">
+      <div class="badges">
+        <span class="badge" id="difficultyBadge"></span>
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge warning" id="hintOffBadge" hidden>鍵盤提示：關</span>
+      </div>
+      <div class="round-time"><span id="roundText"></span><span id="timer">00:00</span></div>
+    </div>
+    <div class="end-banner" id="endBanner">
+      <div class="end-title" id="endTitle"></div>
+      <div class="answer-line">秘密算式：<code id="answerText"></code></div>
+      <div class="end-actions"><button class="option" id="copyBtn">複製結果</button><button class="option" id="playAgainBtn">再玩一局</button></div>
+    </div>
+    <div class="board-wrap" id="boardWrap"><div class="board-message" id="boardMessage">請開始破解秘密方程式</div><div class="board" id="board"></div></div>
+    <div class="keyboard" id="keyboard">
+      <div class="key-row">
+        <button class="key" data-key="1"><span class="key-label">1</span></button><button class="key" data-key="2"><span class="key-label">2</span></button><button class="key" data-key="3"><span class="key-label">3</span></button><button class="key" data-key="4"><span class="key-label">4</span></button><button class="key" data-key="5"><span class="key-label">5</span></button><button class="key" data-key="6"><span class="key-label">6</span></button><button class="key" data-key="7"><span class="key-label">7</span></button><button class="key" data-key="8"><span class="key-label">8</span></button><button class="key" data-key="9"><span class="key-label">9</span></button><button class="key" data-key="0"><span class="key-label">0</span></button>
+      </div>
+      <div class="key-row">
+        <button class="key operator" data-key="+">+</button><button class="key operator" data-key="-">-</button><button class="key operator" data-key="×">×</button><button class="key operator" data-key="÷">÷</button><button class="key operator" data-key="^">^</button><button class="key operator" data-key="=">=</button><button class="key wide" data-key="back" title="退格" aria-label="退格">←</button><button class="key wide submit" data-key="submit">送出</button>
+      </div>
+    </div>
+  </main>
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="rulesModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h2>遊戲規則說明</h2><button class="icon-btn close-btn" data-close>×</button></div>
+      <div class="modal-body">
+        <p>目標是在有限回合內，猜出電腦隨機生成的 <b>9 格秘密數學算式</b>。</p>
+        <p><b>出題算式規格（答案必符合）：</b></p>
+        <ul>
+          <li>長度固定為 <b>9 格</b>，必包含一個 <code>=</code>，且左右兩側結果相等並皆為整數。</li>
+          <li>可用字元：數字 <code>0~9</code> 與符號 <code>+ - × ÷ ^ =</code>。</li>
+          <li>運算順序：次方 (<code>^</code>) ＞ 乘除 (<code>× ÷</code>) ＞ 加減 (<code>+ -</code>)。</li>
+          <li>符號不可相鄰（開頭與結尾必為數字），多位數不可有前導零（如 <code>05</code>）。</li>
+        </ul>
+        <p><b>訊號燈與輔助標記提示：</b></p>
+        <div class="demo-row"><span class="tile green"><span class="key-label">7</span></span><b>位置正確（✓）：該字元存在，且位置完全正確。</b></div>
+        <div class="demo-row"><span class="tile yellow"><span class="key-label">×</span></span><b>位置錯誤（⇄）：答案中有此字元，但位置不正確（虛線框＋亮底深字）。</b></div>
+        <div class="demo-row"><span class="tile red"><span class="key-label">0</span></span><b>無此字元（—）：答案中沒有此字元或次數已達上限（暗底斜紋）。</b></div>
+        <p>🎨 色弱無障礙提示：可點擊頂部「🎨 配色」快速切換為藍／橘高對比配色，不靠顏色也能憑右上角符號（✓ / ⇄ / —）與邊框斜紋直接辨識！</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h2>遊戲設定</h2><button class="icon-btn close-btn" data-close>×</button></div>
+      <div class="modal-body" id="settingsBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="statsModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head"><h2>個人戰績統計</h2><button class="icon-btn close-btn" data-close>×</button></div>
+      <div class="modal-body" id="statsBody"></div>
+    </div>
+  </div>
+
+  <script src="../sharedjs/account-store.js"></script>
+  <script src="../sharedjs/game-store.js"></script>
+  <script src="../sharedjs/achievements.js"></script>
+  <script>
+  (() => {
+    "use strict";
+    const SETTINGS_KEY="etl_settings", STATS_KEY="etl_stats";
+    const defaults={difficulty:"standard",maxAttempts:8,strictMode:false,colorblind:false,showSymbols:false,keyboardHints:true};
+    const statsDefault={played:0,wins:0,streak:0,maxStreak:0,dist:{}};
+    const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+    function readJson(key,fallback){try{const v=localStorage.getItem(key);return v?{...fallback,...JSON.parse(v)}: {...fallback}}catch(e){return {...fallback}}}
+    function saveJson(key,obj){try{localStorage.setItem(key,JSON.stringify(obj))}catch(e){}} 
+    let settings=readJson(SETTINGS_KEY,defaults), stats=readJson(STATS_KEY,statsDefault);
+    const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,timerId:null,elapsed:0,running:false,rows:[]};
+    const board=$("#board"), boardWrap=$("#boardWrap");
+
+    function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){const t=a%b;a=b;b=t}return a||1n}
+    function frac(n,d=1n){if(d===0n)return null;if(d<0n){n=-n;d=-d}const g=gcd(n,d);return{n:n/g,d:d/g}}
+    function fadd(a,b){return frac(a.n*b.d+b.n*a.d,a.d*b.d)} function fsub(a,b){return frac(a.n*b.d-b.n*a.d,a.d*b.d)}
+    function fmul(a,b){return frac(a.n*b.n,a.d*b.d)} function fdiv(a,b){if(b.n===0n)return null;return frac(a.n*b.d,a.d*b.n)}
+    function fpow(a,b){if(a.n===0n&&b===0n)return null;if(b<0n||b>30n)return null;if(a.d!==1n)return null;
+      const base=a.n;if(b===0n)return frac(1n);let r=1n,e=b;while(e>0n){if(e&1n)r*=base;e/=2n;if(r>1000000000000000n||r< -1000000000000000n)return null}return frac(r)}
+
+    class Parser {
+      constructor(s){this.s=s;this.i=0}
+      parse(){
+        if(!this.s)return{ok:false,msg:"運算式不可為空"};
+        for(const ch of this.s){if(!/[0-9+\-×÷^]/.test(ch))return{ok:false,msg:`包含非法字元 (${ch})`}}
+        let prevIsSymbol=true;
+        for(let i=0;i<this.s.length;i++){const ch=this.s[i],sym=/[+\-×÷^]/.test(ch);if(sym&&(i===0||prevIsSymbol))return{ok:false,msg:"符號不可在開頭或相鄰"};prevIsSymbol=sym}
+        if(/[+\-×÷^]$/.test(this.s))return{ok:false,msg:"算式結尾必須為數字"};
+        try{
+          const v=this.expr();
+          if(v===null||this.i!==this.s.length)return{ok:false,msg:"數字格式錯誤"};
+          return{ok:true,value:v};
+        }catch(e){return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
+      }
+      expr(){let v=this.term();while(this.i<this.s.length&&(this.s[this.i]=="+"||this.s[this.i]=="-")){const op=this.s[this.i++];const r=this.term();v=op=="+"?fadd(v,r):fsub(v,r);if(!v)throw Error()}return v}
+      term(){let v=this.power();while(this.i<this.s.length&&(this.s[this.i]=="×"||this.s[this.i]=="÷")){const op=this.s[this.i++];const r=this.power();v=op=="×"?fmul(v,r):fdiv(v,r);if(!v)throw Error()}return v}
+      power(){let v=this.factor();if(this.s[this.i]=="^"){this.i++;const r=this.power();if(r.d!==1n)return null;v=fpow(v,r.n);if(!v)throw Error()}return v}
+      factor(){
+        if(this.i>=this.s.length||!/^[0-9]$/.test(this.s[this.i]))throw Error();
+        let num=this.s[this.i++];while(this.i<this.s.length&&/^[0-9]$/.test(this.s[this.i]))num+=this.s[this.i++];
+        if(num.length>1&&num[0]=="0")throw{leading:true,numStr:num};
+        return frac(BigInt(num));
+      }
+    }
+    function evaluateExpression(s){
+      try{
+        const p=new Parser(s);return p.parse();
+      }catch(e){if(e&&e.leading)return{ok:false,msg:`不可有前導零 (${e.numStr})`};return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
+    }
+    function validateEquation(eq){
+      if(eq.length!==9)return{ok:false,msg:"長度必須為 9 格"};
+      const count=[...eq].filter(c=>c==="=").length;
+      if(count===0)return{ok:false,msg:"算式必須包含等號 ="};
+      if(count>1)return{ok:false,msg:"等號 = 只能出現一次"};
+      const [l,r]=eq.split("=");
+      const lv=evaluateExpression(l),rv=evaluateExpression(r);
+      if(!lv.ok)return lv;if(!rv.ok)return rv;
+      if(lv.value.d!==1n||rv.value.d!==1n)return{ok:false,msg:"算式兩側的結果必須為整數"};
+      if(lv.value.n!==rv.value.n)return{ok:false,msg:`等式不成立：${lv.value.n} ≠ ${rv.value.n}`};
+      return{ok:true,value:lv.value.n};
+    }
+
+    const ri=n=>Math.floor(Math.random()*n), rr=(a,b)=>a+ri(b-a+1);
+    function evalSimple(s){const r=evaluateExpression(s);if(!r.ok||r.value.d!==1n)return null;const n=Number(r.value.n);return Number.isSafeInteger(n)?n:null}
+    function generateSecretEquation(difficulty){
+      for(let attempt=0;attempt<2500;attempt++){
+        const pattern=ri(5)+1;let candidate="";
+        if(pattern===1){
+          const a=rr(1,99),b=rr(1,99),ops=["+","-","×","÷"];
+          const op=difficulty==="standard"&&Math.random()<.22?"^":ops[ri(4)];
+          if(op==="÷"){if(b===0||a%b!==0)continue}
+          let val=null;
+          if(op==="+" )val=a+b;if(op==="-" )val=a-b;if(op==="×")val=a*b;if(op==="÷")val=a/b;
+          if(op==="^"){if(b<0||b>5||(a<0&&b%2===0))continue;val=a**b;if(val<0||val>9999)continue}
+          if(val<0||val>9999)continue;
+          candidate=Math.random()<.5?`${a}${op}${b}=${val}`:`${val}=${a}${op}${b}`;
+        }else if(pattern===2||pattern===3){
+          const lOps=difficulty==="standard"&&Math.random()<.3?["+","-","×","÷","^"]:["+","-","×","÷"];
+          const op1=lOps[ri(lOps.length)],op2=lOps[ri(lOps.length)];
+          const x=rr(1,20),y=rr(1,12),z=rr(1,12);const lhs=`${x}${op1}${y}${op2}${z}`;
+          if(lhs.length>7)continue;
+          const val=evalSimple(lhs);if(val===null||val<0||val>9999)continue;
+          const rhs=String(val);if(lhs.length+1+rhs.length!==9)continue;
+          candidate=Math.random()<.72?lhs+"="+rhs:rhs+"="+lhs;
+        }else if(pattern===4){
+          const x=rr(2,30),y=rr(1,15),op=["+","-","×","÷"][ri(4)];
+          let lhs=`${x}${op}${y}`,lv=evalSimple(lhs);if(lv===null||lv<2||lv>150)continue;
+          const method=ri(5),digit=rr(2,12);let rhs="";
+          if(method===0)rhs=`${lv+digit}-${digit}`;
+          if(method===1){if(lv>digit)rhs=`${lv-digit}+${digit}`}
+          if(method===2)rhs=`${lv*digit}÷${digit}`;
+          if(method===3){const factors=[];for(let d=2;d<=lv/d&&d<=30;d++)if(lv%d===0)factors.push(d);if(!factors.length)continue;const d=factors[ri(factors.length)];rhs=`${d}×${lv/d}`}
+          if(method===4){const q=Math.sqrt(lv);if(Number.isInteger(q)&&q>=2)rhs=`${q}^2`;else continue}
+          if(lhs.length+1+rhs.length!==9)continue;candidate=lhs+"="+rhs;
+        }else{
+          const nums=[rr(1,9),rr(1,9),rr(1,9),rr(1,9)],ops=["+","-","×","÷"];
+          const op1=ops[ri(4)],op2=ops[ri(4)],op3=ops[ri(4)];
+          const lhs=`${nums[0]}${op1}${nums[1]}${op2}${nums[2]}${op3}${nums[3]}`;
+          if(lhs.length!==7)continue;const val=evalSimple(lhs);if(val===null||val<0||val>9)continue;
+          candidate=lhs+"="+val;
+        }
+        if(candidate.length===9&&validateEquation(candidate).ok){
+          if(difficulty==="basic"&&candidate.includes("^"))continue;
+          return candidate;
+        }
+      }
+      const fb=difficulty==="standard"?["2^4+15=31","12+13=5^2","3^3=15+12","4×5^2=100","2×3+4-1=9","14+16=5×6"]:["12×3+4=40","14+16=5×6","100-12=88","144÷12=12","24÷3+11=19","15-3=24÷2"];
+      return fb[ri(fb.length)];
+    }
+
+    function evaluateGuess(guess,target){
+      const res=new Array(9).fill(""),pool={};
+      for(let i=0;i<9;i++){if(guess[i]===target[i])res[i]="green";else pool[target[i]]=(pool[target[i]]||0)+1}
+      for(let i=0;i<9;i++){if(res[i]==="green")continue;if(pool[guess[i]]>0){res[i]="yellow";pool[guess[i]]--}else res[i]="red"}
+      return res;
+    }
+    function formatTime(s){const m=Math.floor(s/60).toString().padStart(2,"0"),sec=(s%60).toString().padStart(2,"0");return `${m}:${sec}`}
+    function startTimer(){if(state.running||state.ended)return;state.running=true;state.timerId=setInterval(()=>{state.elapsed++;$("#timer").textContent=formatTime(state.elapsed)},1000)}
+    function stopTimer(){state.running=false;if(state.timerId)clearInterval(state.timerId);state.timerId=null}
+    function toast(msg){const el=$("#toast");el.textContent=msg;el.className="toast";void el.offsetWidth;el.classList.add("show");clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.remove("show"),2200)}
+
+    function ensureRows(){
+      state.rows=[];board.innerHTML="";
+      const count=settings.maxAttempts===0?Math.max(6,state.history.length+1):settings.maxAttempts;
+      for(let r=0;r<count;r++){
+        const row=document.createElement("div");row.className="row";row.dataset.row=r;
+        const cells=[];
+        for(let c=0;c<9;c++){const tile=document.createElement("div");tile.className="tile";tile.dataset.col=c;const label=document.createElement("span");label.className="key-label";tile.appendChild(label);cells.push(tile);row.appendChild(tile)}
+        row.addEventListener("click",e=>{if(state.ended)return;const idx=state.history.length;if(r!==idx)return;const c=e.target.closest(".tile");if(c){state.cursor=Number(c.dataset.col);syncBoard()}})
+        board.appendChild(row);state.rows.push({row,cells});
+      }
+    }
+    function syncBoard(){
+      for(let r=0;r<state.rows.length;r++){
+        const active=r===state.history.length&&!state.ended;
+        state.rows[r].row.classList.toggle("active",active);
+        state.rows[r].row.classList.toggle("future",state.ended?r>=state.history.length:r>state.history.length);
+        const record=state.history[r];
+        for(let c=0;c<9;c++){
+          const tile=state.rows[r].cells[c];tile.hidden=false;tile.className="tile";
+          const label=tile.querySelector(".key-label");
+          if(record){label.textContent=record.guess[c];if(record.status[c])tile.classList.add(record.status[c])}
+          else if(active&&state.current[c]){label.textContent=state.current[c];tile.classList.add("filled")}
+          else label.textContent="";
+          if(active&&c===state.cursor&&!state.ended)tile.classList.add("cursor");
+        }
+      }
+      updateKeyboardColors();updateStatus();
+    }
+    function updateStatus(){
+      $("#difficultyBadge").textContent=settings.difficulty==="standard"?"標準（含 ^）":"基礎（無 ^）";
+      $("#modeBadge").textContent=settings.strictMode?"嚴格模式（須為等式）":"節目模式（可自由猜）";
+      $("#hintOffBadge").hidden=settings.keyboardHints;
+      const shown=state.ended?state.history.length:(state.history.length+1);
+      $("#roundText").textContent=settings.maxAttempts===0?`第 ${shown} 回合（無限）`:`回合 ${shown} / ${settings.maxAttempts}`;
+    }
+    function updateKeyboardColors(){
+      const best={};
+      if(settings.keyboardHints){
+        const rank={red:1,yellow:2,green:3};
+        state.history.forEach(rec=>rec.guess.split("").forEach((ch,i)=>{const s=rec.status[i];if(!best[ch]||rank[s]>rank[best[ch]])best[ch]=s}));
+      }
+      $$(".key").forEach(key=>{key.classList.remove("green","yellow","red");const ch=key.dataset.key;if(ch&&best[ch])key.classList.add(best[ch])});
+    }
+    function inputKey(ch){
+      if(state.ended||document.querySelector(".modal-backdrop.open"))return;
+      startTimer();state.current[state.cursor]=ch;if(state.cursor<8)state.cursor++;
+      syncBoard();
+    }
+    function backspace(){
+      if(state.ended||document.querySelector(".modal-backdrop.open"))return;
+      startTimer();
+      if(state.current[state.cursor])state.current[state.cursor]="";
+      else if(state.cursor>0){state.cursor--;state.current[state.cursor]=""}
+      syncBoard();
+    }
+    function shakeActive(){
+      const row=state.rows[state.history.length];if(row){row.row.classList.remove("shake");void row.row.offsetWidth;row.row.classList.add("shake")}
+    }
+    function submit(){
+      if(state.ended||document.querySelector(".modal-backdrop.open"))return;
+      startTimer();
+      if(state.current.some(c=>!c)){toast("請填滿全部 9 個格子");shakeActive();return}
+      const guess=state.current.join("");
+      if(settings.strictMode){const r=validateEquation(guess);if(!r.ok){toast(r.msg);shakeActive();return}}
+      const status=evaluateGuess(guess,state.target),idx=state.history.length;
+      state.history.push({guess,status});
+      state.current=new Array(9).fill("");state.cursor=0;
+      if(settings.maxAttempts===0&&state.history.length>=state.rows.length)ensureRows();
+      syncBoard();
+      const row=state.rows[idx];
+      if(row){
+        row.cells.forEach((tile,c)=>{
+          tile.querySelector(".key-label").textContent=guess[c];tile.classList.remove("green","yellow","red");
+          setTimeout(()=>{tile.classList.add("flipTile")},c*70);
+          setTimeout(()=>{tile.classList.add(status[c])},c*70+200);
+          setTimeout(()=>{tile.classList.remove("flipTile")},c*70+420);
+        });
+      }
+      setTimeout(()=>{
+        const won=guess===state.target;
+        if(won){endGame(true)}
+        else if(settings.maxAttempts>0&&state.history.length>=settings.maxAttempts){endGame(false)}
+        else{syncBoard();if(settings.maxAttempts===0){ensureRows();syncBoard()}const active=state.rows[state.history.length];if(active)active.row.scrollIntoView({block:"nearest",behavior:"smooth"})}
+      },930);
+    }
+    function endGame(won){
+      state.ended=true;state.won=won;stopTimer();$("#endBanner").classList.add("show");
+      if(won)$("#boardMessage").textContent="破解成功!!";
+      $("#endTitle").textContent=won?`🎉 破解成功！（共 ${state.history.length} 回合，用時 ${formatTime(state.elapsed)}）`:"💀 回合耗盡，挑戰失敗";
+      $("#answerText").textContent=state.target;syncBoard();
+      stats.played++;if(won){stats.wins++;stats.streak++;stats.maxStreak=Math.max(stats.maxStreak,stats.streak);const n=String(state.history.length);stats.dist[n]=(stats.dist[n]||0)+1}else stats.streak=0;
+      saveJson(STATS_KEY,stats);
+      const accountId=window.ArcadeAccountStore.getActiveAccountId() || window.ArcadeAccountStore.LOCAL_ACCOUNT_ID;
+      window.ArcadeGameStore.saveGameRecord(accountId,"equation-traffic-light",{
+        stats,
+        settings:{...settings},
+        lastResult:{
+          won,
+          rounds:state.history.length,
+          elapsedSeconds:state.elapsed,
+          target:state.target
+        }
+      });
+      if(won){
+        window.ArcadeGameStore.emitGameEvent(accountId,{
+          gameId:"equation-traffic-light",
+          event:"puzzle-won",
+          data:{rounds:state.history.length,difficulty:settings.difficulty,elapsedSeconds:state.elapsed}
+        });
+      }
+    }
+    function newGame(showToast=false){
+      stopTimer();state.target=generateSecretEquation(settings.difficulty);state.history=[];state.cursor=0;state.current=new Array(9).fill("");state.ended=false;state.won=false;state.elapsed=0;state.running=false;$("#timer").textContent="00:00";$("#endBanner").classList.remove("show");$("#boardMessage").textContent="請開始破解秘密方程式";ensureRows();applyTheme();syncBoard();
+      if(showToast)toast("");
+    }
+    function applyTheme(){
+      document.body.classList.toggle("cb-mode",settings.colorblind);document.body.classList.toggle("show-symbols",settings.showSymbols);
+      $("#colorBtn").querySelector(".color-label").textContent=settings.colorblind?"藍橘":"配色";$("#colorBtn").classList.toggle("active-toggle",settings.colorblind);
+    }
+    function openModal(el){el.classList.add("open")}
+    function closeModals(){$$(".modal-backdrop").forEach(m=>m.classList.remove("open"))}
+    function buildSettings(){
+      const groups=[
+        ["底端鍵盤顏色提示（即時生效）","關閉後按鍵將維持素色，不自動標記已猜字元的燈號，適合純靠記憶推演的進階挑戰",[{key:"keyboardHints",val:true,text:"開啟提示色"},{key:"keyboardHints",val:false,text:"關閉（無提示）"}]],
+        ["無障礙視覺配色（即時生效）","色弱玩家建議開啟「藍／橘高對比」，能同時避開紅綠與藍黃混淆",[{key:"colorblind",val:false,text:"經典高對比（綠／黃／紅）"},{key:"colorblind",val:true,text:"色弱友善（藍／橘／灰）"}]],
+        ["格子輔助符號標記（即時生效）","在格子右上角顯示 ✓（正確）、⇄（換位）、—（排除）",[{key:"showSymbols",val:true,text:"開啟輔助符號"},{key:"showSymbols",val:false,text:"關閉輔助符號"}]],
+        ["出題難度（開新局生效）","差異在於是否包含次方 ^（如 2^4+15=31）；兩種難度皆可能出現雙側運算（如 14+16=5×6）或數字在左的算式（如 40=12×3+4）",[{key:"difficulty",val:"basic",text:"基礎（無 ^）"},{key:"difficulty",val:"standard",text:"標準（含 ^）"}]],
+        ["回合數上限（開新局生效）","",[{key:"maxAttempts",val:6,text:"6 回合"},{key:"maxAttempts",val:8,text:"8 回合"},{key:"maxAttempts",val:0,text:"無限回合"}]],
+        ["猜測輸入檢查（即時生效）","節目原版允許隨意拼字探路；嚴格模式只允許合法整數等式",[{key:"strictMode",val:false,text:"節目模式（自由輸入）"},{key:"strictMode",val:true,text:"嚴格模式（須為等式）"}]]
+      ];
+      $("#settingsBody").innerHTML=groups.map(g=>`<section class="setting"><strong>${g[0]}</strong>${g[1]?`<p>${g[1]}</p>`:""}<div class="option-row">${g[2].map(o=>`<button class="option ${settings[o.key]===o.val?"selected":""}" data-setting="${o.key}" data-value="${typeof o.val==="string"?o.val:String(o.val)}">${o.text}</button>`).join("")}</div></section>`).join("");
+      $$("[data-setting]").forEach(btn=>btn.onclick=()=>{
+        const key=btn.dataset.setting;let val=btn.dataset.value;if(val==="true")val=true;else if(val==="false")val=false;else if(val==="6"||val==="8"||val==="0")val=Number(val);const old=settings[key];settings[key]=val;saveJson(SETTINGS_KEY,settings);applyTheme();syncBoard();
+        if(key==="difficulty"&&old!==val){newGame();toast("已套用新難度並重新開局")}
+        if(key==="maxAttempts"&&old!==val){newGame();toast("已套用回合上限並重新開局")}
+        buildSettings();
+      });
+    }
+    function renderStats(){
+      const winRate=stats.played?Math.round(stats.wins/stats.played*100)+"%":"0%";
+      let rows=Object.keys(stats.dist).map(Number).filter(n=>n>=1).sort((a,b)=>a-b);
+      if(!rows.length)rows=[1,2,3,4,5,6,7,8];
+      const max=Math.max(1,...rows.map(r=>stats.dist[String(r)]||0));
+      $("#statsBody").innerHTML=`<div class="stat-grid"><div class="stat-card"><b>${stats.played}</b>總局數</div><div class="stat-card"><b>${winRate}</b>勝率</div><div class="stat-card"><b>${stats.streak}</b>目前連勝</div><div class="stat-card"><b>${stats.maxStreak}</b>最高連勝</div></div><div class="dist-title">猜中回合分佈</div>${rows.map(r=>{const c=stats.dist[String(r)]||0;return`<div class="dist-row"><span>${r}回</span><div class="bar-track"><div class="bar" style="width:${c/max*100}%"></div></div><span>${c}</span></div>`}).join("")}`;
+    }
+    async function copyResult(){
+      const result=state.won?"挑戰成功 🎉":"挑戰失敗 💀";
+      let round="";
+      if(settings.maxAttempts===0)round=`${state.history.length}/∞`;
+      else if(state.won)round=`${state.history.length}/${settings.maxAttempts}`;
+      else round=`${state.history.length}/${settings.maxAttempts}`;
+      const difficulty=settings.difficulty==="standard"?"標準（含 ^）":"基礎（無 ^）";
+      const mode=settings.strictMode?"嚴格模式":"節目模式";
+      const hint=settings.keyboardHints?"":"・無鍵盤提示";
+      const text=`方程式訊號燈｜${result}\n回合：${round}｜用時：${formatTime(state.elapsed)}\n難度：${difficulty}・${mode}${hint}`;
+      try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);toast("已複製破關資訊到剪貼簿");return}}catch(e){}
+      try{const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();const ok=document.execCommand("copy");document.body.removeChild(ta);toast(ok?"已複製破關資訊到剪貼簿":"瀏覽器不支援自動複製")}catch(e){toast("瀏覽器不支援自動複製")}
+    }
+
+    $("#keyboard").addEventListener("click",e=>{const key=e.target.closest("[data-key]");if(!key)return;const k=key.dataset.key;if(k==="back")backspace();else if(k==="submit")submit();else inputKey(k)});
+    document.addEventListener("keydown",e=>{
+      if($(".modal-backdrop.open")){if(e.key==="Escape")closeModals();return}
+      if(e.ctrlKey||e.metaKey||e.altKey)return;
+      if(/^[0-9]$/.test(e.key)||"+-^=".includes(e.key)){e.preventDefault();inputKey(e.key)}
+      else if(e.key==="*"){e.preventDefault();inputKey("×")}else if(e.key==="/"){e.preventDefault();inputKey("÷")}
+      else if(e.key==="Enter"){e.preventDefault();submit()}else if(e.key==="Backspace"){e.preventDefault();backspace()}
+      else if(e.key==="ArrowLeft"){e.preventDefault();if(state.cursor>0)state.cursor--;syncBoard()}else if(e.key==="ArrowRight"){e.preventDefault();if(state.cursor<8)state.cursor++;syncBoard()}
+    });
+    $("#colorBtn").onclick=()=>{settings.colorblind=!settings.colorblind;saveJson(SETTINGS_KEY,settings);applyTheme();toast(settings.colorblind?"已切換：色弱友善（藍／橘／灰）":"已切換：經典高對比（綠／黃／紅）")};
+    $("#rulesBtn").onclick=()=>openModal($("#rulesModal"));
+    $("#settingsBtn").onclick=()=>{buildSettings();openModal($("#settingsModal"))};
+    $("#statsBtn").onclick=()=>{renderStats();openModal($("#statsModal"))};
+    $("#restartBtn").onclick=()=>newGame();
+    $("#playAgainBtn").onclick=()=>newGame();
+    $("#copyBtn").onclick=copyResult;
+    $$("[data-close]").forEach(b=>b.onclick=closeModals);
+    $$(".modal-backdrop").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)closeModals()}));
+
+    applyTheme();newGame();
+  })();
+  </script>
+</body>
+</html>
