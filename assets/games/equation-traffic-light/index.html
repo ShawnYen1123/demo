@@ -371,18 +371,52 @@
 
     const ri=n=>Math.floor(Math.random()*n), rr=(a,b)=>a+ri(b-a+1);
     function evalSimple(s){const r=evaluateExpression(s);if(!r.ok||r.value.d!==1n)return null;const n=Number(r.value.n);return Number.isSafeInteger(n)?n:null}
+    function countArithmeticOperators(eq){return(eq.match(/[+\-×÷^]/g)||[]).length}
+    function hasMixedPrecedence(eq){
+      return eq.split("=").some(side=>{
+        const levels=new Set([...side].filter(ch=>/[+\-×÷^]/.test(ch)).map(ch=>/[+\-]/.test(ch)?1:/[×÷]/.test(ch)?2:3));
+        return levels.size>1;
+      });
+    }
+    function hardStructureScore(eq){
+      const operatorCount=countArithmeticOperators(eq),parts=eq.split("=");
+      const bothSides=parts.every(side=>/[+\-×÷^]/.test(side));
+      const powerWithOther=parts.some(side=>side.includes("^")&&countArithmeticOperators(side)>1);
+      const counts={};
+      for(const ch of eq.replace("=",""))counts[ch]=(counts[ch]||0)+1;
+      const repeatedKinds=Object.values(counts).filter(count=>count>1).length;
+      return (eq.includes("^")?1:0)
+        +(operatorCount===2?1:operatorCount===3?2:0)
+        +(bothSides?2:0)
+        +(hasMixedPrecedence(eq)?2:0)
+        +(powerWithOther?2:0)
+        +(/\d{3,}/.test(eq)?2:0)
+        +(repeatedKinds>0?1:0)
+        +(repeatedKinds>1?1:0);
+    }
+    function matchesDifficulty(eq,difficulty,requirePower){
+      if(!validateEquation(eq).ok)return false;
+      const operatorCount=countArithmeticOperators(eq),hasPower=eq.includes("^");
+      if(difficulty==="basic"){
+        return !hasPower&&operatorCount>=1&&operatorCount<=2&&!hasMixedPrecedence(eq);
+      }
+      if(difficulty==="standard"){
+        return operatorCount>=1&&operatorCount<=2
+          &&(requirePower?hasPower:!hasPower)
+          &&(!hasPower||[...eq].filter(ch=>ch==="^").length===1);
+      }
+      return operatorCount>=2&&operatorCount<=3
+        &&(operatorCount===3||hardStructureScore(eq)>=4);
+    }
     function generateSecretEquation(difficulty){
-      const patterns=difficulty==="basic"?[1,1,1,2,2,3,3]:difficulty==="hard"?[2,2,3,3,4,4,5,5,6,6,6,6]:null;
-      const powerRate=difficulty==="hard"?.3:difficulty==="standard"?.1:0;
-      const bothSidesRate=difficulty==="hard"?.5:0;
-      let poweredCandidate="",plainCandidate="";
-      const hardCandidates={poweredBoth:"",poweredSingleMixed:"",poweredSingleBasic:"",plainBoth:"",plainSingleMixed:"",plainSingleBasic:""};
+      const patterns=difficulty==="basic"?[1,1,1,2,2,3,3,4]:difficulty==="hard"?[2,2,3,3,4,4,5,5,6,6,6,6]:[1,1,2,2,3,3,4];
+      const requirePower=difficulty==="standard"&&Math.random()<.4;
+      const poweredCandidates=[],plainCandidates=[];
       for(let attempt=0;attempt<5000;attempt++){
-        const pattern=patterns?patterns[ri(patterns.length)]:ri(5)+1;let candidate="";
+        const pattern=patterns[ri(patterns.length)];let candidate="";
         if(pattern===1){
           const a=rr(1,99),b=rr(1,99),ops=["+","-","×","÷"];
-          const powerChance=difficulty==="hard"?.45:.5;
-          const op=difficulty!=="basic"&&Math.random()<powerChance?"^":ops[ri(4)];
+          const op=difficulty!=="basic"&&difficulty!=="hard"&&Math.random()<.5?"^":ops[ri(4)];
           if(op==="÷"){if(b===0||a%b!==0)continue}
           let val=null;
           if(op==="+" )val=a+b;if(op==="-" )val=a-b;if(op==="×")val=a*b;if(op==="÷")val=a/b;
@@ -427,53 +461,25 @@
           if(left===null||right===null||left<0||left!==right)continue;
           candidate=lhs+"="+rhs;
         }
-        if(candidate.length===9&&validateEquation(candidate).ok){
-          if(difficulty==="basic"&&candidate.includes("^"))continue;
-          if(difficulty==="hard"){
-            const [left,right]=candidate.split("=");
-            const hasBothSides=/[+\-×÷^]/.test(left)&&/[+\-×÷^]/.test(right);
-            const singleSide=hasBothSides?"":(/[+\-×÷^]/.test(left)?left:right);
-            const hasMixedPrecedence=/[+\-]/.test(singleSide)&&/[×÷]/.test(singleSide);
-            const key=`${candidate.includes("^")?"powered":"plain"}${hasBothSides?"Both":`Single${hasMixedPrecedence?"Mixed":"Basic"}`}`;
-            hardCandidates[key]=hardCandidates[key]||candidate;
-            if(hardCandidates.poweredBoth&&hardCandidates.poweredSingleMixed&&hardCandidates.poweredSingleBasic&&hardCandidates.plainBoth&&hardCandidates.plainSingleMixed&&hardCandidates.plainSingleBasic){
-              const powered=Math.random()<powerRate,bothSides=Math.random()<bothSidesRate,mixed=!bothSides&&Math.random()<.3;
-              const suffix=bothSides?"Both":`Single${mixed?"Mixed":"Basic"}`;
-              return hardCandidates[`${powered?"powered":"plain"}${suffix}`];
-            }
-          }else if(difficulty==="basic")return candidate;
-          else{
-            if(candidate.includes("^"))poweredCandidate=poweredCandidate||candidate;
-            else plainCandidate=plainCandidate||candidate;
-            if(poweredCandidate&&plainCandidate)return Math.random()<powerRate?poweredCandidate:plainCandidate;
-          }
+        if(candidate.length===9&&matchesDifficulty(candidate,difficulty,requirePower)){
+          const pool=candidate.includes("^")?poweredCandidates:plainCandidates;
+          if(pool.length<100)pool.push(candidate);
+          if(difficulty!=="hard"&&pool.length>=50)break;
+          if(difficulty==="hard"&&poweredCandidates.length>=40&&plainCandidates.length>=40)break;
         }
       }
-      const easyFallback=["12×3+4=40","14+16=5×6","100-12=88","144÷12=12","24÷3+7=15","15-3=24÷2"];
-      const normalFallback=["2^4+15=31","12+13=5^2","3^3=15+12","4×5^2=100","2×3+4-1=9","14+16=5×6"];
-      if(difficulty==="basic")return easyFallback[ri(easyFallback.length)];
-      if(difficulty==="hard"){
-        const powered=Math.random()<powerRate,bothSides=Math.random()<bothSidesRate,mixed=!bothSides&&Math.random()<.3;
-        const suffix=bothSides?"Both":`Single${mixed?"Mixed":"Basic"}`;
-        const key=`${powered?"powered":"plain"}${suffix}`;
-        if(hardCandidates[key])return hardCandidates[key];
-        const hardFallbacks={
-          poweredBoth:["3^2+7=4×4","5^2-9=4^2","2^3+1=3^2"],
-          poweredSingleMixed:["1+1×2^2=5","2+1×2^2=6"],
-          poweredSingleBasic:["18^1-2=16","2^2+12=16"],
-          plainBoth:["14+16=5×6","2×3+6=3×4","4×5-6=2×7"],
-          plainSingleMixed:["1+2×3-4=3","2×3+4-5=5"],
-          plainSingleBasic:["21-4-5=12","8÷2×3÷4=3"]
-        };
-        const pool=hardFallbacks[key];
-        return pool[ri(pool.length)];
-      }
-      const fb=normalFallback;
-      const poweredPool=poweredCandidate?[poweredCandidate]:fb.filter(equation=>equation.includes("^"));
-      const plainPool=plainCandidate?[plainCandidate]:fb.filter(equation=>!equation.includes("^"));
-      const selectedPool=Math.random()<powerRate?poweredPool:plainPool;
-      if(selectedPool.length)return selectedPool[ri(selectedPool.length)];
-      return fb[ri(fb.length)];
+      const fallbackCandidates=difficulty==="basic"
+        ?["100-12=88","144÷12=12","15-3=24÷2","12+13=5×5"]
+        :difficulty==="standard"
+          ?["2^4+15=31","12+13=5^2","3^3=15+12","14+16=5×6"]
+          :["3^2+7=4×4","5^2-9=4^2","2^3+1=3^2","18^1-2=16","2^2+12=16","14+16=5×6","4×5-6=2×7","8÷2×3÷4=3"];
+      const fallbackPool=fallbackCandidates.filter(candidate=>matchesDifficulty(candidate,difficulty,requirePower));
+      const availablePool=poweredCandidates.length&&plainCandidates.length
+        ?(difficulty==="hard"?(Math.random()<.65?poweredCandidates:plainCandidates):(requirePower?poweredCandidates:plainCandidates))
+        :poweredCandidates.length?poweredCandidates:plainCandidates;
+      if(availablePool.length)return availablePool[ri(availablePool.length)];
+      if(fallbackPool.length)return fallbackPool[ri(fallbackPool.length)];
+      throw new Error(`Unable to generate a valid ${difficulty} equation`);
     }
 
     function evaluateGuess(guess,target){
@@ -621,7 +627,7 @@
         ["底端鍵盤顏色提示（即時生效）","關閉後按鍵將維持素色，不自動標記已猜字元的燈號，適合純靠記憶推演的進階挑戰",[{key:"keyboardHints",val:true,text:"開啟提示色"},{key:"keyboardHints",val:false,text:"關閉（無提示）"}]],
         ["無障礙視覺配色（即時生效）","色弱玩家建議開啟「藍／橘高對比」，能同時避開紅綠與藍黃混淆",[{key:"colorblind",val:false,text:"經典高對比（綠／黃／紅）"},{key:"colorblind",val:true,text:"色弱友善（藍／橘／灰）"}]],
         ["格子輔助符號標記（即時生效）","在格子右上角顯示 ✓（正確）、⇄（換位）、—（排除）",[{key:"showSymbols",val:true,text:"開啟輔助符號"},{key:"showSymbols",val:false,text:"關閉輔助符號"}]],
-        ["出題難度（開新局生效）","共同規則：固定 9 格、恰好一個等號，左右結果須為相等整數。簡單：不含次方、運算較少；普通：含次方、運算較多，偶爾出現等號兩側都有運算；困難：次方約 30%；約一半題目等號兩側都有運算；單側連續運算題中，約 30% 混合乘除與加減（先乘除後加減）。",[{key:"difficulty",val:"basic",text:"簡單"},{key:"difficulty",val:"standard",text:"普通"},{key:"difficulty",val:"hard",text:"困難"}]],
+        ["出題難度（開新局生效）","簡單不含次方；普通有機率出現次方；困難會使用更多運算、混合優先序、雙側運算或重複字元結構",[{key:"difficulty",val:"basic",text:"簡單"},{key:"difficulty",val:"standard",text:"普通"},{key:"difficulty",val:"hard",text:"困難"}]],
         ["回合數上限（開新局生效）","",[{key:"maxAttempts",val:6,text:"6 回合"},{key:"maxAttempts",val:8,text:"8 回合"},{key:"maxAttempts",val:0,text:"無限回合"}]],
         ["猜測輸入檢查（即時生效）","節目原版允許隨意拼字探路；嚴格模式只允許合法整數等式",[{key:"strictMode",val:false,text:"節目模式（自由輸入）"},{key:"strictMode",val:true,text:"嚴格模式（須為等式）"}]]
       ];
