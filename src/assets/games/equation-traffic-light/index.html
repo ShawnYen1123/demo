@@ -36,7 +36,7 @@
     .lights i:nth-child(3) { background:var(--red-edge); color:var(--red-edge); }
     .subtitle { margin-top:2px; color:var(--text-muted); font-size:.72rem; }
     .header-actions { display:flex; gap:5px; }
-    .icon-btn { height:38px; min-width:38px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); transition:transform .12s ease,background-color .12s ease,border-color .12s ease,box-shadow .12s ease; }
+    .icon-btn { height:38px; min-width:38px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); transition:transform .12s ease,filter .12s ease,background-color .12s ease,border-color .12s ease,box-shadow .12s ease; }
     #restartBtn { font-weight:700; }
     .icon-btn:active { transform:translateY(2px) scale(.96); border-color:var(--accent); background:var(--surface-2); box-shadow:inset 0 2px 4px rgba(0,0,0,.35); }
     .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -97,9 +97,20 @@
     .answer-line { color:var(--text-muted); margin-bottom:8px; }
     .answer-line code { color:#6ee7b7; background:#10251f; border-radius:5px; padding:3px 7px; font-family:ui-monospace,monospace; }
     .end-actions { display:flex; gap:7px; }
+    .autofill-wrap { flex:none; margin:0 0 2px; }
+    .autofill-btn { position:relative; width:100%; height:46px; min-height:46px; display:flex; align-items:center; justify-content:center; gap:10px; padding:6px 12px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text-muted); text-align:left; touch-action:manipulation; transition:transform .14s ease,filter .14s ease,box-shadow .14s ease; }
+    .autofill-btn:disabled { border-color:var(--border); background:var(--surface); color:var(--text-muted); opacity:.72; }
+    .autofill-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .autofill-copy { flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+    .autofill-copy strong { font-size:.86rem; line-height:1.2; }
     .keyboard { flex:none; display:flex; flex-direction:column; gap:6px; padding-top:5px; }
     .key-row { display:flex; justify-content:center; gap:5px; }
-    .key { position:relative; height:46px; min-width:0; flex:1; max-width:48px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-weight:800; }
+    .key { position:relative; height:46px; min-width:0; flex:1; max-width:48px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-weight:800; transition:transform .12s ease,filter .12s ease,box-shadow .12s ease; }
+    .key:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    button:not(:disabled):active { transform:translateY(1px) scale(.96); filter:brightness(.92); box-shadow:inset 0 2px 4px rgba(0,0,0,.3); }
+    @media (hover:hover) and (pointer:fine) {
+      button:not(:disabled):hover { filter:brightness(1.1); box-shadow:0 0 14px rgba(56,189,248,.42),0 0 0 1px rgba(56,189,248,.24); }
+    }
     .key-row:first-child .key { font-family:Arial,sans-serif; font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums; }
     .key[data-key="back"] { font-size:1.4rem; font-weight:500; line-height:1; }
     .key.operator { color:#bae6fd; }
@@ -137,7 +148,8 @@
     .setting strong + .option-row { margin-top:10px; }
     .setting p { margin:3px 0 7px; color:var(--text-muted); font-size:.82rem; }
     .option-row { display:flex; flex-wrap:wrap; gap:6px; }
-    .option { min-height:38px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); padding:7px 9px; font-size:.82rem; }
+    .option { min-height:38px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); padding:7px 9px; font-size:.82rem; transition:transform .14s ease,filter .14s ease,box-shadow .14s ease; }
+    .option:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .option.selected { border-color:#0ea5e9; background:#12344d; color:#e0f2fe; }
     #statsModal .modal { width:min(680px,100%); }
     .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
@@ -166,6 +178,7 @@
       header { min-height:46px; }
       .status { min-height:34px; }
       .icon-btn { height:34px; min-width:34px; }
+      .autofill-btn { height:40px; min-height:40px; }
       .key { height:40px; }
       .keyboard { gap:4px; padding-top:2px; }
       .key-row { gap:4px; }
@@ -221,6 +234,11 @@
       <div class="end-actions"><button class="option" id="copyBtn">複製結果</button><button class="option" id="playAgainBtn">再玩一局</button></div>
     </div>
     <div class="board-wrap" id="boardWrap"><div class="board-message" id="boardMessage">請開始破解秘密方程式</div><div class="board" id="board"></div></div>
+    <div class="autofill-wrap">
+      <button class="autofill-btn" id="autofillBtn" type="button" disabled aria-label="帶入已確定字元">
+        <span class="autofill-copy"><strong>帶入已確定字元</strong></span>
+      </button>
+    </div>
     <div class="keyboard" id="keyboard">
       <div class="key-row">
         <button class="key" data-key="1"><span class="key-label">1</span></button><button class="key" data-key="2"><span class="key-label">2</span></button><button class="key" data-key="3"><span class="key-label">3</span></button><button class="key" data-key="4"><span class="key-label">4</span></button><button class="key" data-key="5"><span class="key-label">5</span></button><button class="key" data-key="6"><span class="key-label">6</span></button><button class="key" data-key="7"><span class="key-label">7</span></button><button class="key" data-key="8"><span class="key-label">8</span></button><button class="key" data-key="9"><span class="key-label">9</span></button><button class="key" data-key="0"><span class="key-label">0</span></button>
@@ -317,7 +335,7 @@
     }
     let settings=readJson(SETTINGS_KEY,defaults), stats=normalizeStats(readJson(STATS_KEY,statsDefault,LEGACY_STATS_KEY));
     let statsAttemptFilter="all";
-    const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,timerId:null,elapsed:0,running:false,rows:[],statsContext:{difficulty:"standard",mode:"show",attempts:"8"}};
+    const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,revealing:false,revealTimerId:null,timerId:null,elapsed:0,running:false,rows:[],statsContext:{difficulty:"standard",mode:"show",attempts:"8"}};
     const board=$("#board"), boardWrap=$("#boardWrap");
 
     function gcd(a,b){a=a<0n?-a:a;b=b<0n?-b:b;while(b){const t=a%b;a=b;b=t}return a||1n}
@@ -519,7 +537,7 @@
           if(active&&c===state.cursor&&!state.ended)tile.classList.add("cursor");
         }
       }
-      updateKeyboardColors();updateStatus();
+      updateKeyboardColors();updateStatus();updateAutofillButton();
     }
     function difficultyLabel(difficulty){
       return difficulty==="basic"?"簡單":difficulty==="hard"?"困難":"普通";
@@ -539,6 +557,29 @@
       }
       $$(".key").forEach(key=>{key.classList.remove("green","yellow","red");const ch=key.dataset.key;if(ch&&best[ch])key.classList.add(best[ch])});
     }
+    function confirmedCharacters(){
+      const confirmed=new Array(9).fill("");
+      state.history.forEach(record=>record.status.forEach((status,index)=>{
+        if(status==="green")confirmed[index]=record.guess[index];
+      }));
+      return confirmed;
+    }
+    function updateAutofillButton(){
+      $("#autofillBtn").disabled=state.ended||state.revealing;
+    }
+    function autofillConfirmed(){
+      if(state.ended||state.revealing||document.querySelector(".modal-backdrop.open"))return;
+      const confirmed=confirmedCharacters();
+      let changed=false;
+      confirmed.forEach((ch,index)=>{
+        if(ch&&state.current[index]!==ch){state.current[index]=ch;changed=true}
+      });
+      if(!changed)return;
+      startTimer();
+      const nextEmpty=state.current.indexOf("");
+      state.cursor=nextEmpty<0?8:nextEmpty;
+      syncBoard();
+    }
     function inputKey(ch){
       if(state.ended||document.querySelector(".modal-backdrop.open"))return;
       startTimer();state.current[state.cursor]=ch;if(state.cursor<8)state.cursor++;
@@ -555,13 +596,14 @@
       const row=state.rows[state.history.length];if(row){row.row.classList.remove("shake");void row.row.offsetWidth;row.row.classList.add("shake")}
     }
     function submit(){
-      if(state.ended||document.querySelector(".modal-backdrop.open"))return;
+      if(state.ended||state.revealing||document.querySelector(".modal-backdrop.open"))return;
       startTimer();
       if(state.current.some(c=>!c)){toast("請填滿全部 9 個格子");shakeActive();return}
       const guess=state.current.join("");
       if(settings.strictMode){const r=validateEquation(guess);if(!r.ok){toast(r.msg);shakeActive();return}}
       const status=evaluateGuess(guess,state.target),idx=state.history.length;
       state.history.push({guess,status});
+      state.revealing=true;
       state.current=new Array(9).fill("");state.cursor=0;
       if(settings.maxAttempts===0&&state.history.length>=state.rows.length)ensureRows();
       syncBoard();
@@ -574,7 +616,8 @@
           setTimeout(()=>{tile.classList.remove("flipTile")},c*70+420);
         });
       }
-      setTimeout(()=>{
+      state.revealTimerId=setTimeout(()=>{
+        state.revealing=false;state.revealTimerId=null;
         const won=guess===state.target;
         if(won){endGame(true)}
         else if(settings.maxAttempts>0&&state.history.length>=settings.maxAttempts){endGame(false)}
@@ -613,7 +656,7 @@
       }
     }
     function newGame(showToast=false){
-      stopTimer();state.statsContext={difficulty:settings.difficulty,mode:settings.strictMode?"strict":"show",attempts:settings.maxAttempts===0?"unlimited":String(settings.maxAttempts)};state.target=generateSecretEquation(settings.difficulty);state.history=[];state.cursor=0;state.current=new Array(9).fill("");state.ended=false;state.won=false;state.elapsed=0;state.running=false;$("#timer").textContent="00:00";$("#endBanner").classList.remove("show");$("#boardMessage").textContent="請開始破解秘密方程式";ensureRows();applyTheme();syncBoard();
+      stopTimer();if(state.revealTimerId){clearTimeout(state.revealTimerId);state.revealTimerId=null}state.revealing=false;state.statsContext={difficulty:settings.difficulty,mode:settings.strictMode?"strict":"show",attempts:settings.maxAttempts===0?"unlimited":String(settings.maxAttempts)};state.target=generateSecretEquation(settings.difficulty);state.history=[];state.cursor=0;state.current=new Array(9).fill("");state.ended=false;state.won=false;state.elapsed=0;state.running=false;$("#timer").textContent="00:00";$("#endBanner").classList.remove("show");$("#boardMessage").textContent="請開始破解秘密方程式";ensureRows();applyTheme();syncBoard();
       if(showToast)toast("");
     }
     function applyTheme(){
@@ -675,6 +718,7 @@
     }
 
     $("#keyboard").addEventListener("click",e=>{const key=e.target.closest("[data-key]");if(!key)return;const k=key.dataset.key;if(k==="back")backspace();else if(k==="submit")submit();else inputKey(k)});
+    $("#autofillBtn").onclick=autofillConfirmed;
     document.addEventListener("keydown",e=>{
       if($(".modal-backdrop.open")){if(e.key==="Escape")closeModals();return}
       if(e.ctrlKey||e.metaKey||e.altKey)return;
