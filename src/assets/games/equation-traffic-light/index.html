@@ -272,6 +272,7 @@
           <li>運算順序：次方 (<code>^</code>) ＞ 乘除 (<code>× ÷</code>) ＞ 加減 (<code>+ -</code>)。</li>
           <li>符號不可相鄰（開頭與結尾必為數字），多位數不可有前導零（如 <code>05</code>）。</li>
         </ul>
+        <p><b>嚴格模式的猜測：</b>左右兩側可以是分數，也可在算式開頭寫正負數（如 <code>-2+3</code>）。目前不支援括號，因此負數不可直接接在運算符後（如 <code>3×-2</code>），負次方也不可寫成 <code>2^-1</code>；只接受運算有定義且左右結果相等的算式。為避免瀏覽器卡住，次方估算超過安全計算上限時會停止計算。</p>
         <p><b>訊號燈與輔助標記提示：</b></p>
         <div class="demo-row"><span class="tile green"><span class="key-label">7</span></span><b>位置正確（✓）：該字元存在，且位置完全正確。</b></div>
         <div class="demo-row"><span class="tile yellow"><span class="key-label">×</span></span><b>位置錯誤（⇄）：答案中有此字元，但位置不正確（虛線框＋亮底深字）。</b></div>
@@ -351,26 +352,31 @@
     function frac(n,d=1n){if(d===0n)return null;if(d<0n){n=-n;d=-d}const g=gcd(n,d);return{n:n/g,d:d/g}}
     function fadd(a,b){return frac(a.n*b.d+b.n*a.d,a.d*b.d)} function fsub(a,b){return frac(a.n*b.d-b.n*a.d,a.d*b.d)}
     function fmul(a,b){return frac(a.n*b.n,a.d*b.d)} function fdiv(a,b){if(b.n===0n)return null;return frac(a.n*b.d,a.d*b.n)}
-    function fpow(a,b){if(a.n===0n&&b===0n)return null;if(b<0n||b>30n)return null;if(a.d!==1n)return null;
-      let base=a.n,r=1n,e=b;if(b===0n)return frac(1n);while(e>0n){if(e&1n)r*=base;e/=2n;if(e>0n)base*=base;if(r>1000000000000000n||r< -1000000000000000n||base>1000000000000000n||base< -1000000000000000n)return null}return frac(r)}
+    const MAX_POWER_BITS=100000n;
+    function fpow(a,b,allowLargePower){if(a.n===0n&&b===0n)return null;if(b<0n||!allowLargePower&&b>30n)return null;if(a.d!==1n)return null;
+      if(b===0n)return frac(1n);
+      if(allowLargePower){if(a.n===0n)return frac(0n);if(a.n===1n)return frac(1n);const baseBits=BigInt(Math.ceil(Math.log2(Number(a.n))));if(baseBits*b>MAX_POWER_BITS)throw{tooLarge:true}}
+      let base=a.n,r=1n,e=b;while(e>0n){if(e&1n)r*=base;e/=2n;if(e>0n)base*=base;
+        if(!allowLargePower&&(r>1000000000000000n||r< -1000000000000000n||base>1000000000000000n||base< -1000000000000000n))return null}
+      return frac(r)}
 
     class Parser {
-      constructor(s){this.s=s;this.i=0}
+      constructor(s,options={}){this.s=s;this.i=0;this.options=options}
       parse(){
         if(!this.s)return{ok:false,msg:"運算式不可為空"};
         for(const ch of this.s){if(!/[0-9+\-×÷^]/.test(ch))return{ok:false,msg:`包含非法字元 (${ch})`}}
-        let prevIsSymbol=true;
-        for(let i=0;i<this.s.length;i++){const ch=this.s[i],sym=/[+\-×÷^]/.test(ch);if(sym&&(i===0||prevIsSymbol))return{ok:false,msg:"符號不可在開頭或相鄰"};prevIsSymbol=sym}
         if(/[+\-×÷^]$/.test(this.s))return{ok:false,msg:"算式結尾必須為數字"};
         try{
           const v=this.expr();
           if(v===null||this.i!==this.s.length)return{ok:false,msg:"數字格式錯誤"};
           return{ok:true,value:v};
-        }catch(e){return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
+        }catch(e){if(e&&e.tooLarge)return{ok:false,msg:"次方結果過大，已停止計算，請更換作答"};return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
       }
-      expr(){let v=this.term();while(this.i<this.s.length&&(this.s[this.i]=="+"||this.s[this.i]=="-")){const op=this.s[this.i++];const r=this.term();v=op=="+"?fadd(v,r):fsub(v,r);if(!v)throw Error()}return v}
-      term(){let v=this.power();while(this.i<this.s.length&&(this.s[this.i]=="×"||this.s[this.i]=="÷")){const op=this.s[this.i++];const r=this.power();v=op=="×"?fmul(v,r):fdiv(v,r);if(!v)throw Error()}return v}
-      power(){let v=this.factor();if(this.s[this.i]=="^"){this.i++;const r=this.power();if(r.d!==1n)return null;v=fpow(v,r.n);if(!v)throw Error()}return v}
+      expr(){let v=this.term(true);while(this.i<this.s.length&&(this.s[this.i]=="+"||this.s[this.i]=="-")){const op=this.s[this.i++];const r=this.term(false);v=op=="+"?fadd(v,r):fsub(v,r);if(!v)throw Error()}return v}
+      term(allowLeadingSign){let negative=false;if(allowLeadingSign&&this.options.allowLeadingSign&&(this.s[this.i]=="+"||this.s[this.i]=="-")){negative=this.s[this.i]==="-";this.i++}
+        let v=this.power();if(negative&&v)v=frac(-v.n,v.d);
+        while(this.i<this.s.length&&(this.s[this.i]=="×"||this.s[this.i]=="÷")){const op=this.s[this.i++];const r=this.power();v=op=="×"?fmul(v,r):fdiv(v,r);if(!v)throw Error()}return v}
+      power(){let v=this.factor();if(this.s[this.i]=="^"){this.i++;const r=this.power();if(r.d!==1n)return null;v=fpow(v,r.n,this.options.allowLargePower);if(!v)throw Error()}return v}
       factor(){
         if(this.i>=this.s.length||!/^[0-9]$/.test(this.s[this.i]))throw Error();
         let num=this.s[this.i++];while(this.i<this.s.length&&/^[0-9]$/.test(this.s[this.i]))num+=this.s[this.i++];
@@ -378,26 +384,34 @@
         return frac(BigInt(num));
       }
     }
-    function evaluateExpression(s){
-      try{
-        const p=new Parser(s);return p.parse();
-      }catch(e){if(e&&e.leading)return{ok:false,msg:`不可有前導零 (${e.numStr})`};return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
+    function createCalculator(options){
+      function evaluateExpression(s){
+        try{
+          const p=new Parser(s,options);return p.parse();
+        }catch(e){if(e&&e.leading)return{ok:false,msg:`不可有前導零 (${e.numStr})`};return{ok:false,msg:"無效的數學運算（如除以 0 或 0^0）"}}
+      }
+      function validateEquation(eq){
+        if(eq.length!==9)return{ok:false,msg:"長度必須為 9 格"};
+        const count=[...eq].filter(c=>c==="=").length;
+        if(count===0)return{ok:false,msg:"算式必須包含等號 ="};
+        if(count>1)return{ok:false,msg:"等號 = 只能出現一次"};
+        const [l,r]=eq.split("=");
+        const lv=evaluateExpression(l),rv=evaluateExpression(r);
+        if(!lv.ok)return lv;if(!rv.ok)return rv;
+        if(!options.allowFractions&&(lv.value.d!==1n||rv.value.d!==1n))return{ok:false,msg:"算式兩側的結果必須為整數"};
+        if(lv.value.n!==rv.value.n||lv.value.d!==rv.value.d){
+          const format=v=>v.d===1n?String(v.n):`${v.n}/${v.d}`;
+          return{ok:false,msg:`等式不成立：${format(lv.value)} ≠ ${format(rv.value)}`};
+        }
+        return{ok:true,value:lv.value.n};
+      }
+      return{evaluateExpression,validateEquation};
     }
-    function validateEquation(eq){
-      if(eq.length!==9)return{ok:false,msg:"長度必須為 9 格"};
-      const count=[...eq].filter(c=>c==="=").length;
-      if(count===0)return{ok:false,msg:"算式必須包含等號 ="};
-      if(count>1)return{ok:false,msg:"等號 = 只能出現一次"};
-      const [l,r]=eq.split("=");
-      const lv=evaluateExpression(l),rv=evaluateExpression(r);
-      if(!lv.ok)return lv;if(!rv.ok)return rv;
-      if(lv.value.d!==1n||rv.value.d!==1n)return{ok:false,msg:"算式兩側的結果必須為整數"};
-      if(lv.value.n!==rv.value.n)return{ok:false,msg:`等式不成立：${lv.value.n} ≠ ${rv.value.n}`};
-      return{ok:true,value:lv.value.n};
-    }
+    const targetCalculator=createCalculator({allowFractions:false,allowLargePower:false,allowLeadingSign:false});
+    const strictGuessCalculator=createCalculator({allowFractions:true,allowLargePower:true,allowLeadingSign:true});
 
     const ri=n=>Math.floor(Math.random()*n), rr=(a,b)=>a+ri(b-a+1);
-    function evalSimple(s){const r=evaluateExpression(s);if(!r.ok||r.value.d!==1n)return null;const n=Number(r.value.n);return Number.isSafeInteger(n)?n:null}
+    function evalSimple(s){const r=targetCalculator.evaluateExpression(s);if(!r.ok||r.value.d!==1n)return null;const n=Number(r.value.n);return Number.isSafeInteger(n)?n:null}
     function countArithmeticOperators(eq){return(eq.match(/[+\-×÷^]/g)||[]).length}
     function hasMixedPrecedence(eq){
       return eq.split("=").some(side=>{
@@ -422,7 +436,7 @@
         +(repeatedKinds>1?1:0);
     }
     function matchesDifficulty(eq,difficulty,requirePower){
-      if(!validateEquation(eq).ok)return false;
+      if(!targetCalculator.validateEquation(eq).ok)return false;
       const operatorCount=countArithmeticOperators(eq),hasPower=eq.includes("^");
       if(difficulty==="basic"){
         return !hasPower&&operatorCount>=1&&operatorCount<=2&&!hasMixedPrecedence(eq);
@@ -609,7 +623,7 @@
       startTimer();
       if(state.current.some(c=>!c)){toast("請填滿全部 9 個格子");shakeActive();return}
       const guess=state.current.join("");
-      if(settings.strictMode){const r=validateEquation(guess);if(!r.ok){toast(r.msg);shakeActive();return}}
+      if(settings.strictMode){const r=strictGuessCalculator.validateEquation(guess);if(!r.ok){toast(r.msg);shakeActive();return}}
       const status=evaluateGuess(guess,state.target),idx=state.history.length;
       state.history.push({guess,status});
       state.revealing=true;
@@ -681,7 +695,7 @@
         ["格子輔助符號標記（即時生效）","在格子右上角顯示 ✓（正確）、⇄（換位）、—（排除）",[{key:"showSymbols",val:true,text:"開啟輔助符號"},{key:"showSymbols",val:false,text:"關閉輔助符號"}]],
         ["出題難度（開新局生效）","簡單不含次方；普通有機率出現次方；困難會使用更多運算、混合優先序、雙側運算或重複字元結構",[{key:"difficulty",val:"basic",text:"簡單"},{key:"difficulty",val:"standard",text:"普通"},{key:"difficulty",val:"hard",text:"困難"}]],
         ["回合數上限（開新局生效）","",[{key:"maxAttempts",val:6,text:"6 回合"},{key:"maxAttempts",val:8,text:"8 回合"},{key:"maxAttempts",val:0,text:"無限回合"}]],
-        ["猜測輸入檢查（開新局生效）","節目模式可自由猜；嚴格模式只允許合法整數等式",[{key:"strictMode",val:false,text:"節目模式（自由輸入）"},{key:"strictMode",val:true,text:"嚴格模式（須為等式）"}]]
+        ["猜測輸入檢查（開新局生效）","節目模式可自由猜；嚴格模式只允許運算有定義且左右相等的算式",[{key:"strictMode",val:false,text:"節目模式（自由輸入）"},{key:"strictMode",val:true,text:"嚴格模式（須為等式）"}]]
       ];
       $("#settingsBody").innerHTML=groups.map(g=>`<section class="setting"><strong>${g[0]}</strong>${g[1]?`<p>${g[1]}</p>`:""}<div class="option-row">${g[2].map(o=>`<button class="option ${settings[o.key]===o.val?"selected":""}" data-setting="${o.key}" data-value="${typeof o.val==="string"?o.val:String(o.val)}">${o.text}</button>`).join("")}</div></section>`).join("");
       $$("[data-setting]").forEach(btn=>btn.onclick=()=>{
