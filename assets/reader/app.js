@@ -4,6 +4,11 @@ const DATABASE_VERSION = 1;
 const BOOK_STORE = "books";
 const READER_SETTINGS_KEY = "reader_settings";
 const METADATA_TIMEOUT_MS = 10000;
+const READER_THEMES = [
+  { id: "light", label: "淺色" },
+  { id: "dark", label: "深色" },
+  { id: "parchment", label: "羊皮紙" }
+];
 
 const elements = {
   bookshelfView: document.getElementById("bookshelfView"),
@@ -133,7 +138,7 @@ function loadSettings() {
     const fontSize = Number(parsed.fontSize);
     return {
       fontSize: Number.isFinite(fontSize) ? Math.min(36, Math.max(12, fontSize)) : defaults.fontSize,
-      theme: parsed.theme === "dark" ? "dark" : "light"
+      theme: READER_THEMES.some((theme) => theme.id === parsed.theme) ? parsed.theme : defaults.theme
     };
   } catch (error) {
     console.warn("無法讀取閱讀偏好設定，將使用預設值。", error);
@@ -251,8 +256,8 @@ async function removeBook(book) {
 }
 
 function getEpubConstructor() {
-  if (typeof window.ePub !== "function") {
-    throw new Error("EPUB 閱讀套件載入失敗，請確認網路連線後重新整理頁面。");
+  if (typeof window.ePub !== "function" || typeof window.JSZip !== "function") {
+    throw new Error("EPUB 相依套件載入失敗，請確認網路連線後重新整理頁面。");
   }
   return window.ePub;
 }
@@ -440,23 +445,30 @@ async function importLocalBooks(files) {
 }
 
 function applyReaderSettings() {
+  const themeIndex = READER_THEMES.findIndex((theme) => theme.id === state.settings.theme);
+  const currentTheme = READER_THEMES[themeIndex];
+  const nextTheme = READER_THEMES[(themeIndex + 1) % READER_THEMES.length];
   document.documentElement.dataset.theme = state.settings.theme;
-  elements.themeButton.textContent = state.settings.theme === "dark" ? "切換淺色" : "切換深色";
-  elements.themeButton.setAttribute("aria-pressed", String(state.settings.theme === "dark"));
+  elements.themeButton.textContent = `切換${nextTheme.label}`;
+  elements.themeButton.setAttribute("aria-label", `目前為${currentTheme.label}模式，切換至${nextTheme.label}模式`);
 
   if (state.rendition) {
     state.rendition.themes.fontSize(`${state.settings.fontSize}px`);
-    state.rendition.themes.select(state.settings.theme === "dark" ? "reader-dark" : "reader-light");
+    state.rendition.themes.select(`reader-${state.settings.theme}`);
   }
 }
 
 function registerReaderThemes(rendition) {
   rendition.themes.register("reader-light", {
-    body: { color: "#20242b !important", background: "#ffffff !important" }
+    "body.reader-light": { color: "#20242b !important", background: "#ffffff !important" }
   });
   rendition.themes.register("reader-dark", {
-    body: { color: "#e5e7eb !important", background: "#171a21 !important" },
-    a: { color: "#9bb7ff !important" }
+    "body.reader-dark": { color: "#e5e7eb !important", background: "#171a21 !important" },
+    "body.reader-dark a": { color: "#9bb7ff !important" }
+  });
+  rendition.themes.register("reader-parchment", {
+    "body.reader-parchment": { color: "#3e3022 !important", background: "#f7eedc !important" },
+    "body.reader-parchment a": { color: "#664317 !important" }
   });
 }
 
@@ -590,7 +602,8 @@ function changeFontSize(amount) {
 }
 
 function toggleTheme() {
-  state.settings.theme = state.settings.theme === "dark" ? "light" : "dark";
+  const themeIndex = READER_THEMES.findIndex((theme) => theme.id === state.settings.theme);
+  state.settings.theme = READER_THEMES[(themeIndex + 1) % READER_THEMES.length].id;
   saveSettings();
   applyReaderSettings();
 }
@@ -655,8 +668,8 @@ async function initialize() {
     setStatus(elements.bookshelfStatus, `無法讀取本機書櫃：${error.message}`, "error");
   }
 
-  if (typeof window.ePub !== "function") {
-    setStatus(elements.bookshelfStatus, "EPUB 套件載入失敗，請檢查網路連線後重新整理頁面。", "error");
+  if (typeof window.ePub !== "function" || typeof window.JSZip !== "function") {
+    setStatus(elements.bookshelfStatus, "EPUB 相依套件載入失敗，請檢查網路連線後重新整理頁面。", "error");
   }
 }
 
