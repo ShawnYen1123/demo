@@ -26,6 +26,19 @@
   --shadow: 0 12px 32px rgb(0 0 0 / 22%);
 }
 
+:root[data-theme="parchment"] {
+  --page: #e9ddc5;
+  --surface: #f7eedc;
+  --surface-muted: #eee0c7;
+  --text: #3e3022;
+  --muted: #6f5c46;
+  --border: #d3c2a4;
+  --accent: #745021;
+  --accent-hover: #5e3f18;
+  --danger: #a1261c;
+  --shadow: 0 12px 32px rgb(80 55 25 / 12%);
+}
+
 * {
   box-sizing: border-box;
 }
