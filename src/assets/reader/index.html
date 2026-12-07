@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>EPUB 閱讀器</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main id="bookshelfView" class="view">
+    <header class="site-header">
+      <div>
+        <p class="eyebrow">PERSONAL LIBRARY</p>
+        <h1>EPUB 閱讀器</h1>
+        <p class="intro">匯入雲端或本機 EPUB，書籍與閱讀進度會保存在這個瀏覽器。</p>
+      </div>
+      <div class="import-actions">
+        <button id="importCloudButton" class="button button-primary" type="button">匯入雲端小說</button>
+        <button id="importLocalButton" class="button button-secondary" type="button">匯入本機 EPUB</button>
+        <input id="localFileInput" class="visually-hidden" type="file" accept=".epub,application/epub+zip" multiple>
+      </div>
+    </header>
+
+    <p id="bookshelfStatus" class="status" role="status" aria-live="polite"></p>
+
+    <section aria-labelledby="libraryHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">YOUR BOOKS</p>
+          <h2 id="libraryHeading">我的書櫃</h2>
+        </div>
+        <span id="bookCount" class="book-count"></span>
+      </div>
+      <div id="emptyState" class="empty-state hidden">
+        <span class="empty-icon" aria-hidden="true">📚</span>
+        <h3>書櫃目前是空的</h3>
+        <p>匯入雲端小說，或選擇裝置中的 EPUB 檔案開始閱讀。</p>
+      </div>
+      <div id="bookGrid" class="book-grid"></div>
+    </section>
+  </main>
+
+  <main id="readerView" class="reader-view hidden" aria-label="EPUB 閱讀器">
+    <header class="reader-toolbar">
+      <button id="backButton" class="button button-secondary" type="button">← 書櫃</button>
+      <h1 id="readerBookTitle" class="reader-book-title"></h1>
+      <div class="reader-controls">
+        <button id="tocButton" class="button button-secondary" type="button" aria-expanded="false" aria-controls="tocPanel">目錄</button>
+        <button id="previousButton" class="button button-secondary" type="button" aria-label="上一頁">上一頁</button>
+        <button id="nextButton" class="button button-secondary" type="button" aria-label="下一頁">下一頁</button>
+        <span class="control-divider" aria-hidden="true"></span>
+        <button id="fontDecreaseButton" class="button button-secondary compact-button" type="button" aria-label="縮小字體">A−</button>
+        <button id="fontIncreaseButton" class="button button-secondary compact-button" type="button" aria-label="放大字體">A+</button>
+        <button id="themeButton" class="button button-secondary" type="button" aria-pressed="false">切換深色</button>
+      </div>
+    </header>
+
+    <p id="readerStatus" class="reader-status" role="status" aria-live="polite"></p>
+
+    <div class="reader-layout">
+      <aside id="tocPanel" class="toc-panel hidden" aria-label="章節目錄">
+        <div class="toc-heading">
+          <h2>章節目錄</h2>
+          <button id="closeTocButton" class="icon-button" type="button" aria-label="關閉目錄">×</button>
+        </div>
+        <nav id="tocList" class="toc-list"></nav>
+      </aside>
+      <section id="viewer" class="viewer" aria-label="書籍內容"></section>
+    </div>
+  </main>
+</body>
+</html>
