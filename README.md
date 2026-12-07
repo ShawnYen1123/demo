@@ -1,27 +1,64 @@
-# Demo
+# ShawnYen 個人網站前端
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 16.1.0.
+這是以 Angular 建置的個人網站前端，提供個人簡介、留言板、股票配息查詢及 POE 交易輔助器序號產生等功能。前端透過 API 與後端服務交換資料。
 
-## Development server
+## 功能
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+- **首頁**：顯示個人簡介與技術技能，並檢查後端服務狀態。
+- **留言板**：瀏覽留言、分頁，以及新增、編輯和刪除留言。
+- **股票配息查詢**：
+  - 管理追蹤股票清單。
+  - 查詢所選股票的配息資料。
+  - 傳送配息通知。
+  - 下載股票清單 JSON 檔案。
+- **POE 交易輔助器序號**：輸入機碼，向後端請求產生序號。
 
-## Code scaffolding
+> 配息通知目前連結至開發者的 Telegram；一般訪客使用時，可能無法收到預期的通知。
 
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
+## 技術
 
-## Build
+- Angular 16
+- TypeScript
+- PrimeNG
+- RxJS
+- Angular Router、HttpClient
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory.
+## 開發環境
 
-## Running unit tests
+請先安裝 Node.js 和 npm，然後在專案目錄執行：
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+```bash
+npm install
+npm start
+```
 
-## Running end-to-end tests
+開啟 <http://localhost:4200/> 查看網站。修改程式碼後，開發伺服器會自動重新載入。
 
-Run `ng e2e` to execute the end-to-end tests via a platform of your choice. To use this command, you need to first add a package that implements end-to-end testing capabilities.
+## 常用指令
 
-## Further help
+```bash
+npm start       # 啟動開發伺服器
+npm run build   # 建置正式版本
+npm test        # 執行單元測試
+npm run watch   # 以開發設定持續建置
+```
 
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI Overview and Command Reference](https://angular.io/cli) page.
+建置輸出位於 `dist/`。
+
+## 專案結構
+
+```text
+src/
+├── app/
+│   ├── board/       # 留言板
+│   ├── cdkey/       # POE 序號產生
+│   ├── index/       # 首頁
+│   ├── service/     # 共用服務，例如檔案下載
+│   └── stock/       # 股票清單與配息查詢
+└── assets/
+    └── images/      # 網站圖片
+```
+
+## 後端 API
+
+留言、股票、序號及檔案下載等功能需要後端 API。前端目前使用部署於 `shawnyendemo.onrender.com` 的服務；若要改用其他環境，請檢查各功能元件中的 API URL 設定。
