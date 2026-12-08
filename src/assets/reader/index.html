@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7fb">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https://shawnyendemo.onrender.com; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self' blob:; form-action 'none'">
-  <title>EPUB 閱讀器</title>
+  <title>電子書閱讀器</title>
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js" integrity="sha384-ZqmkDa/1AGF4SKdSmXgEG+3G+Gsb6yNqUSq2Mqp0jDf1GWk+UY5eNbEd7hgwiywI" crossorigin="anonymous"></script>
+  <script src="./txt-core.js" defer></script>
+  <script src="./preprocess.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -16,13 +18,14 @@
     <header class="site-header">
       <div>
         <p class="eyebrow">PERSONAL LIBRARY</p>
-        <h1>EPUB 閱讀器</h1>
-        <p class="intro">匯入雲端或本機 EPUB，書籍與閱讀進度會保存在這個瀏覽器。</p>
+        <h1>電子書閱讀器</h1>
+        <p class="intro">匯入雲端 EPUB 或本機 EPUB、UTF-8 TXT、書籍 JSON，書籍與閱讀進度會保存在這個瀏覽器。</p>
       </div>
       <div class="import-actions">
-        <button id="importCloudButton" class="button button-primary" type="button">匯入雲端小說</button>
-        <button id="importLocalButton" class="button button-secondary" type="button">匯入本機 EPUB</button>
-        <input id="localFileInput" class="visually-hidden" type="file" accept=".epub,application/epub+zip" multiple>
+        <button id="importCloudButton" class="button button-primary hidden" type="button">匯入雲端小說</button>
+        <button id="importLocalButton" class="button button-secondary" type="button">匯入本機書籍</button>
+        <button id="preprocessButton" class="button button-secondary" type="button">TXT 預處理切檔</button>
+        <input id="localFileInput" class="visually-hidden" type="file" accept=".epub,.txt,.json" multiple>
       </div>
     </header>
 
@@ -39,13 +42,13 @@
       <div id="emptyState" class="empty-state hidden">
         <span class="empty-icon" aria-hidden="true">📚</span>
         <h3>書櫃目前是空的</h3>
-        <p>匯入雲端小說，或選擇裝置中的 EPUB 檔案開始閱讀。</p>
+        <p>匯入雲端小說，或選擇裝置中的書籍開始閱讀。</p>
       </div>
       <div id="bookGrid" class="book-grid"></div>
     </section>
   </main>
 
-  <main id="readerView" class="reader-view hidden" aria-label="EPUB 閱讀器">
+  <main id="readerView" class="reader-view hidden" aria-label="電子書閱讀器">
     <header class="reader-toolbar">
       <button id="backButton" class="button button-secondary" type="button">← 書櫃</button>
       <h1 id="readerBookTitle" class="reader-book-title"></h1>
@@ -56,6 +59,14 @@
         <span class="control-divider" aria-hidden="true"></span>
         <button id="fontDecreaseButton" class="button button-secondary compact-button" type="button" aria-label="縮小字體">A−</button>
         <button id="fontIncreaseButton" class="button button-secondary compact-button" type="button" aria-label="放大字體">A+</button>
+        <label for="lineHeight">行距</label>
+        <select id="lineHeight" aria-label="行距">
+          <option value="">預設</option>
+          <option value="1.4">1.4</option>
+          <option value="1.6">1.6</option>
+          <option value="1.8">1.8</option>
+          <option value="2">2.0</option>
+        </select>
         <button id="themeButton" class="button button-secondary" type="button" aria-label="目前為淺色模式，切換至深色模式">切換深色</button>
       </div>
     </header>
@@ -71,7 +82,52 @@
         <nav id="tocList" class="toc-list"></nav>
       </aside>
       <section id="viewer" class="viewer" aria-label="書籍內容"></section>
+      <section id="txtViewer" class="viewer txt-viewer hidden" aria-label="文字書籍內容" tabindex="0"></section>
     </div>
   </main>
+  <dialog id="preprocessDialog" class="preprocess-dialog" aria-labelledby="preprocessHeading">
+    <div class="dialog-heading">
+      <h2 id="preprocessHeading">TXT 預處理切檔</h2>
+      <button id="closePreprocess" class="icon-button" type="button" aria-label="關閉">×</button>
+    </div>
+    <p>所有處理皆在本機進行。優先保留完整章節；超長章節依換行切分，超長單行可能超過目標大小。</p>
+    <div class="preprocess-controls">
+      <label>TXT 檔案 <input id="preprocessFile" type="file" accept=".txt"></label>
+      <label>文字編碼
+        <select id="preprocessEncoding">
+          <option value="utf-8">UTF-8</option>
+          <option value="gb18030">GB18030（GBK）</option>
+          <option value="big5">Big5</option>
+        </select>
+      </label>
+      <label>目標分檔大小
+        <select id="preprocessSize">
+          <option value="0.48828125">500 KB</option>
+          <option value="1">1 MB</option>
+          <option value="1.5" selected>1.5 MB（推薦）</option>
+          <option value="2">2 MB</option>
+          <option value="3">3 MB</option>
+          <option value="5">5 MB</option>
+          <option value="custom">自訂</option>
+        </select>
+      </label>
+      <label id="customSizeLabel" class="hidden">自訂大小（MB，0.1–20）
+        <input id="customSize" type="number" min="0.1" max="20" step="0.1" value="1.5">
+      </label>
+      <label>輸出格式
+        <select id="preprocessFormat">
+          <option value="txt">TXT</option>
+          <option value="json">JSON</option>
+          <option value="both">TXT 和 JSON</option>
+        </select>
+      </label>
+    </div>
+    <p id="preprocessStatus" class="status" role="status" aria-live="polite"></p>
+    <label for="encodingPreview">解碼預覽（確認文字是否正確）</label>
+    <textarea id="encodingPreview" readonly rows="4"></textarea>
+    <p id="preprocessSummary"></p>
+    <button id="saveDirectory" class="button button-primary hidden" type="button">選擇資料夾並寫入所有檔案</button>
+    <div id="preprocessResults"></div>
+  </dialog>
 </body>
 </html>

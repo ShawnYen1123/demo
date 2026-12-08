@@ -31,15 +31,27 @@ const elements = {
   tocList: document.getElementById("tocList"),
   fontDecreaseButton: document.getElementById("fontDecreaseButton"),
   fontIncreaseButton: document.getElementById("fontIncreaseButton"),
+  lineHeight: document.getElementById("lineHeight"),
   themeButton: document.getElementById("themeButton"),
-  viewer: document.getElementById("viewer")
+  viewer: document.getElementById("viewer"),
+  txtViewer: document.getElementById("txtViewer")
 };
 
 const state = {
   databasePromise: null,
   activeBook: null,
   rendition: null,
+  epubLineHeightApplied: false,
   currentBookId: null,
+  currentFormat: null,
+  txtChapters: [],
+  txtIndex: 0,
+  txtTimer: null,
+  txtRendering: false,
+  txtReady: false,
+  txtRenderGeneration: 0,
+  openGeneration: 0,
+  opening: false,
   settings: loadSettings()
 };
 
@@ -126,7 +138,7 @@ async function deleteBook(id) {
 }
 
 function loadSettings() {
-  const defaults = { fontSize: 18, theme: "light" };
+  const defaults = { fontSize: 18, lineHeight: null, theme: "light" };
 
   try {
     const saved = localStorage.getItem(READER_SETTINGS_KEY);
@@ -138,6 +150,7 @@ function loadSettings() {
     const fontSize = Number(parsed.fontSize);
     return {
       fontSize: Number.isFinite(fontSize) ? Math.min(36, Math.max(12, fontSize)) : defaults.fontSize,
+      lineHeight: [1.4, 1.6, 1.8, 2].includes(Number(parsed.lineHeight)) ? Number(parsed.lineHeight) : defaults.lineHeight,
       theme: READER_THEMES.some((theme) => theme.id === parsed.theme) ? parsed.theme : defaults.theme
     };
   } catch (error) {
@@ -397,46 +410,66 @@ async function importCloudBooks() {
 async function importLocalBooks(files) {
   elements.importLocalButton.disabled = true;
   let added = 0;
-  let skipped = 0;
   const failures = [];
 
   try {
     for (const file of files) {
-      if (!file.name.toLowerCase().endsWith(".epub")) {
-        failures.push(`${file.name}（不是 EPUB 檔案）`);
-        continue;
+      try {
+        const name = file.name.toLowerCase();
+        if (!/\.(epub|txt|json)$/.test(name)) {
+          throw new Error("不支援的檔案格式");
+        }
+        const id = `local_${file.name}`;
+        const existing = await getBook(id);
+        const fallbackTitle = file.name.replace(/\.(epub|txt|json)$/i, "");
+        const format = name.endsWith(".epub") ? "epub" : "txt";
+        let title = fallbackTitle;
+        if (format === "epub") {
+          title = await readEpubTitle(file, fallbackTitle);
+        } else {
+          let text;
+          try {
+            text = await TxtTools.decodeUtf8(file);
+          } catch (error) {
+            throw new Error(name.endsWith(".json")
+              ? "JSON 不是有效的 UTF-8"
+              : "不是有效的 UTF-8，請先使用 TXT 預處理工具轉碼");
+          }
+          if (name.endsWith(".json")) {
+            const data = TxtTools.parseBookJson(text);
+            if (typeof data.title === "string" && data.title.trim()) title = data.title.trim();
+          }
+        }
+        const book = {
+          id, title, fileName: file.name, source: "local",
+          size: file.size, blob: file, addedAt: Date.now()
+        };
+        if (format === "txt") book.format = "txt";
+        await putBook(book);
+        added += 1;
+        if (existing) {
+          try {
+            localStorage.removeItem(`reader_progress_${id}`);
+          } catch (error) {
+            console.error("清除覆寫書籍的舊進度失敗。", error);
+            failures.push(`${file.name}（書籍已覆寫，但舊進度無法清除）`);
+          }
+        }
+      } catch (error) {
+        console.error(`本機匯入「${file.name}」失敗。`, error);
+        failures.push(`${file.name}（${error.message}）`);
       }
-
-      const id = `local_${file.name}`;
-      const existing = await getBook(id);
-      if (existing && !window.confirm(`「${file.name}」已在本機書櫃中，要覆寫原有書籍嗎？`)) {
-        skipped += 1;
-        continue;
-      }
-
-      const fallbackTitle = file.name.replace(/\.epub$/i, "");
-      const title = await readEpubTitle(file, fallbackTitle);
-      await putBook({
-        id,
-        title,
-        fileName: file.name,
-        source: "local",
-        size: file.size,
-        blob: file,
-        addedAt: Date.now()
-      });
-      added += 1;
     }
 
     await renderBookshelf();
-    const summary = `本機匯入完成！新增或更新 ${added} 本，略過 ${skipped} 本。`;
+    const summary = `本機匯入完成！新增或覆寫 ${added} 本。`;
     if (failures.length > 0) {
-      setStatus(elements.bookshelfStatus, `${summary} 無法匯入：${failures.slice(0, 3).join("、")}`, "error");
+      setStatus(elements.bookshelfStatus, `${summary} 注意：${failures.join("、")}`, "error");
     } else {
       setStatus(elements.bookshelfStatus, summary, "success");
     }
   } catch (error) {
-    console.error("本機 EPUB 匯入失敗。", error);
+    console.error("更新本機書櫃失敗。", error);
     setStatus(elements.bookshelfStatus, `本機匯入失敗：${error.message}`, "error");
   } finally {
     elements.importLocalButton.disabled = false;
@@ -451,9 +484,19 @@ function applyReaderSettings() {
   document.documentElement.dataset.theme = state.settings.theme;
   elements.themeButton.textContent = `切換${nextTheme.label}`;
   elements.themeButton.setAttribute("aria-label", `目前為${currentTheme.label}模式，切換至${nextTheme.label}模式`);
+  elements.lineHeight.value = state.settings.lineHeight === null ? "" : String(state.settings.lineHeight);
+  elements.txtViewer.style.fontSize = `${state.settings.fontSize}px`;
+  elements.txtViewer.style.lineHeight = String(state.settings.lineHeight ?? 1.6);
 
   if (state.rendition) {
     state.rendition.themes.fontSize(`${state.settings.fontSize}px`);
+    if (state.settings.lineHeight === null) {
+      if (state.epubLineHeightApplied) state.rendition.themes.removeOverride("line-height");
+      state.epubLineHeightApplied = false;
+    } else {
+      state.rendition.themes.override("line-height", String(state.settings.lineHeight));
+      state.epubLineHeightApplied = true;
+    }
     state.rendition.themes.select(`reader-${state.settings.theme}`);
   }
 }
@@ -500,25 +543,187 @@ function setTocOpen(isOpen) {
   elements.tocButton.setAttribute("aria-expanded", String(isOpen));
 }
 
+function saveTxtProgress() {
+  if (state.currentFormat !== "txt" || !state.currentBookId || state.txtRendering || !state.txtReady) return;
+  const maxScroll = Math.max(0, elements.txtViewer.scrollHeight - elements.txtViewer.clientHeight);
+  const scrollPercent = maxScroll ? Math.min(1, Math.max(0, elements.txtViewer.scrollTop / maxScroll)) : 0;
+  try {
+    localStorage.setItem(`reader_progress_${state.currentBookId}`, JSON.stringify({
+      format: "txt", chapterIndex: state.txtIndex, scrollPercent
+    }));
+  } catch (error) {
+    console.error("儲存 TXT 閱讀進度失敗。", error);
+    setStatus(elements.readerStatus, "閱讀進度無法儲存，請檢查瀏覽器儲存空間設定。", "error");
+  }
+}
+
+function scheduleTxtProgress() {
+  if (state.currentFormat !== "txt" || state.txtRendering || state.txtTimer) return;
+  state.txtTimer = window.setTimeout(() => {
+    state.txtTimer = null;
+    saveTxtProgress();
+  }, 300);
+}
+
+function buildTxtToc() {
+  elements.tocList.replaceChildren();
+  const fragment = document.createDocumentFragment();
+  state.txtChapters.forEach((chapter, index) => {
+    const button = document.createElement("button");
+    button.className = "toc-item";
+    button.type = "button";
+    button.textContent = chapter.title;
+    button.addEventListener("click", () => {
+      renderTxtChapter(index);
+      setTocOpen(false);
+    });
+    fragment.append(button);
+  });
+  elements.tocList.append(fragment);
+}
+
+function createTxtNavigation(index) {
+  const nav = document.createElement("div");
+  nav.className = "txt-navigation";
+  const previous = document.createElement("button");
+  previous.type = "button";
+  previous.className = "button button-secondary";
+  previous.textContent = "上一章";
+  previous.disabled = index === 0;
+  previous.addEventListener("click", () => renderTxtChapter(index - 1));
+  const position = document.createElement("span");
+  position.textContent = `第 ${index + 1} / ${state.txtChapters.length} 章`;
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "button button-secondary";
+  next.textContent = "下一章";
+  next.disabled = index === state.txtChapters.length - 1;
+  next.addEventListener("click", () => renderTxtChapter(index + 1));
+  nav.append(previous, position, next);
+  return nav;
+}
+
+async function renderTxtChapter(index, percent = 0) {
+  if (state.currentFormat !== "txt" || index < 0 || index >= state.txtChapters.length) return;
+  if (!state.txtRendering) saveTxtProgress();
+  if (state.txtTimer) window.clearTimeout(state.txtTimer);
+  state.txtTimer = null;
+  const generation = ++state.txtRenderGeneration;
+  state.txtRendering = true;
+  state.txtIndex = index;
+  elements.previousButton.disabled = index === 0;
+  elements.nextButton.disabled = index === state.txtChapters.length - 1;
+  [...elements.tocList.children].forEach((item, itemIndex) => {
+    item.classList.toggle("active", itemIndex === index);
+    if (itemIndex === index) item.setAttribute("aria-current", "true");
+    else item.removeAttribute("aria-current");
+  });
+  elements.txtViewer.replaceChildren(createTxtNavigation(index));
+  elements.txtViewer.scrollTop = 0;
+  const lines = state.txtChapters[index].text.split("\n");
+  for (let start = 0; start < lines.length; start += 500) {
+    const fragment = document.createDocumentFragment();
+    for (const line of lines.slice(start, start + 500)) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line;
+      fragment.append(paragraph);
+    }
+    elements.txtViewer.append(fragment);
+    if (start + 500 < lines.length) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (generation !== state.txtRenderGeneration) return;
+    }
+  }
+  elements.txtViewer.append(createTxtNavigation(index));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  if (generation !== state.txtRenderGeneration) return;
+  const maxScroll = Math.max(0, elements.txtViewer.scrollHeight - elements.txtViewer.clientHeight);
+  elements.txtViewer.scrollTop = percent * maxScroll;
+  state.txtRendering = false;
+  state.txtReady = true;
+  saveTxtProgress();
+}
+
+async function openTxtBook(record, generation) {
+  let text;
+  try {
+    text = await TxtTools.decodeUtf8(record.blob);
+  } catch (error) {
+    throw new Error(record.fileName.toLowerCase().endsWith(".json")
+      ? "JSON 不是有效的 UTF-8。"
+      : "書籍不是有效的 UTF-8，請先使用 TXT 預處理工具轉碼。");
+  }
+  if (generation !== state.openGeneration) return;
+  if (record.fileName.toLowerCase().endsWith(".json")) {
+    text = TxtTools.parseBookJson(text).content;
+  }
+  state.txtChapters = TxtTools.readingChapters(TxtTools.normalize(text));
+  buildTxtToc();
+  let progress = null;
+  try {
+    const saved = localStorage.getItem(`reader_progress_${record.id}`);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && parsed.format === "txt" && Number.isInteger(parsed.chapterIndex)
+          && parsed.chapterIndex >= 0 && parsed.chapterIndex < state.txtChapters.length
+          && Number.isFinite(parsed.scrollPercent) && parsed.scrollPercent >= 0 && parsed.scrollPercent <= 1) {
+        progress = parsed;
+      }
+    }
+  } catch (error) {
+    console.warn("無法讀取 TXT 閱讀進度。", error);
+    setStatus(elements.readerStatus, "無法讀取先前的閱讀進度，將從頭開始。", "error");
+  }
+  elements.viewer.classList.add("hidden");
+  elements.txtViewer.classList.remove("hidden");
+  applyReaderSettings();
+  await renderTxtChapter(progress ? progress.chapterIndex : 0, progress ? progress.scrollPercent : 0);
+}
+
 async function openBook(id) {
+  if (state.opening) return;
+  state.opening = true;
+  const generation = ++state.openGeneration;
   try {
     const record = await getBook(id);
+    if (generation !== state.openGeneration) return;
     if (!record) {
       throw new Error("找不到這本書，請重新整理書櫃。");
     }
 
     await releaseActiveBook();
+    if (generation !== state.openGeneration) return;
     state.currentBookId = record.id;
+    const lowerName = (record.fileName || "").toLowerCase();
+    state.currentFormat = record.format || (lowerName.endsWith(".txt") || lowerName.endsWith(".json") ? "txt" : "epub");
     elements.readerBookTitle.textContent = record.title || record.fileName;
     elements.bookshelfView.classList.add("hidden");
     elements.readerView.classList.remove("hidden");
-    setStatus(elements.readerStatus, "正在開啟 EPUB…");
+    setStatus(elements.readerStatus, "正在開啟書籍…");
+    const isTxt = state.currentFormat === "txt";
+    elements.previousButton.textContent = isTxt ? "上一章" : "上一頁";
+    elements.previousButton.setAttribute("aria-label", isTxt ? "上一章" : "上一頁");
+    elements.nextButton.textContent = isTxt ? "下一章" : "下一頁";
+    elements.nextButton.setAttribute("aria-label", isTxt ? "下一章" : "下一頁");
+    elements.previousButton.disabled = false;
+    elements.nextButton.disabled = false;
+    if (isTxt) {
+      await openTxtBook(record, generation);
+      if (generation !== state.openGeneration) return;
+      if (elements.readerStatus.dataset.kind !== "error") setStatus(elements.readerStatus, "");
+      setTocOpen(false);
+      return;
+    }
 
     const ePub = getEpubConstructor();
-    state.activeBook = ePub(await record.blob.arrayBuffer());
-    await state.activeBook.ready;
+    const buffer = await record.blob.arrayBuffer();
+    if (generation !== state.openGeneration) return;
+    const book = ePub(buffer);
+    state.activeBook = book;
+    await book.ready;
+    if (generation !== state.openGeneration) return;
 
-    state.rendition = state.activeBook.renderTo("viewer", {
+    state.rendition = book.renderTo("viewer", {
       width: "100%",
       height: "100%",
       flow: "paginated"
@@ -539,7 +744,8 @@ async function openBook(id) {
       }
     });
 
-    const navigation = await state.activeBook.loaded.navigation;
+    const navigation = await book.loaded.navigation;
+    if (generation !== state.openGeneration) return;
     elements.tocList.replaceChildren();
     if (Array.isArray(navigation.toc) && navigation.toc.length > 0) {
       buildToc(navigation.toc);
@@ -557,26 +763,43 @@ async function openBook(id) {
       console.error("讀取閱讀進度失敗。", error);
       setStatus(elements.readerStatus, "無法讀取先前的閱讀進度，將從頭開始。", "error");
     }
-    await state.rendition.display(savedCfi || undefined);
+    await state.rendition.display(savedCfi && savedCfi.startsWith("epubcfi(") ? savedCfi : undefined);
+    if (generation !== state.openGeneration) return;
     if (elements.readerStatus.dataset.kind !== "error") {
       setStatus(elements.readerStatus, "");
     }
     setTocOpen(false);
   } catch (error) {
-    console.error("開啟 EPUB 失敗。", error);
+    if (generation !== state.openGeneration) return;
+    console.error("開啟書籍失敗。", error);
     await releaseActiveBook();
     elements.readerView.classList.add("hidden");
     elements.bookshelfView.classList.remove("hidden");
-    setStatus(elements.bookshelfStatus, `無法開啟這本 EPUB：${error.message}`, "error");
+    setStatus(elements.bookshelfStatus, `無法開啟這本書：${error.message}`, "error");
+  } finally {
+    if (generation === state.openGeneration) state.opening = false;
   }
 }
 
 async function releaseActiveBook() {
+  saveTxtProgress();
+  if (state.txtTimer) window.clearTimeout(state.txtTimer);
+  state.txtTimer = null;
+  state.txtRenderGeneration += 1;
+  state.txtRendering = false;
+  state.txtReady = false;
+  state.txtChapters = [];
+  state.txtIndex = 0;
   const book = state.activeBook;
   state.activeBook = null;
   state.rendition = null;
+  state.epubLineHeightApplied = false;
   state.currentBookId = null;
+  state.currentFormat = null;
   elements.viewer.replaceChildren();
+  elements.viewer.classList.remove("hidden");
+  elements.txtViewer.replaceChildren();
+  elements.txtViewer.classList.add("hidden");
   elements.tocList.replaceChildren();
 
   if (book) {
@@ -589,6 +812,8 @@ async function releaseActiveBook() {
 }
 
 async function returnToBookshelf() {
+  state.openGeneration += 1;
+  state.opening = false;
   await releaseActiveBook();
   elements.readerView.classList.add("hidden");
   elements.bookshelfView.classList.remove("hidden");
@@ -609,6 +834,10 @@ function toggleTheme() {
 }
 
 function changePage(direction) {
+  if (state.currentFormat === "txt") {
+    renderTxtChapter(state.txtIndex + (direction === "next" ? 1 : -1));
+    return;
+  }
   if (!state.rendition) {
     return;
   }
@@ -623,7 +852,7 @@ function changePage(direction) {
 }
 
 function handleKeyboardNavigation(event) {
-  if (!state.rendition || elements.readerView.classList.contains("hidden")) {
+  if (!state.currentFormat || elements.readerView.classList.contains("hidden")) {
     return;
   }
   if (event.target instanceof HTMLElement
@@ -657,8 +886,16 @@ async function initialize() {
   elements.closeTocButton.addEventListener("click", () => setTocOpen(false));
   elements.fontDecreaseButton.addEventListener("click", () => changeFontSize(-2));
   elements.fontIncreaseButton.addEventListener("click", () => changeFontSize(2));
+  elements.lineHeight.addEventListener("change", () => {
+    state.settings.lineHeight = elements.lineHeight.value ? Number(elements.lineHeight.value) : null;
+    saveSettings();
+    applyReaderSettings();
+  });
   elements.themeButton.addEventListener("click", toggleTheme);
+  elements.txtViewer.addEventListener("scroll", scheduleTxtProgress);
   document.addEventListener("keydown", handleKeyboardNavigation);
+  window.addEventListener("pagehide", saveTxtProgress);
+  initializePreprocessor();
 
   try {
     applyReaderSettings();
@@ -669,7 +906,7 @@ async function initialize() {
   }
 
   if (typeof window.ePub !== "function" || typeof window.JSZip !== "function") {
-    setStatus(elements.bookshelfStatus, "EPUB 相依套件載入失敗，請檢查網路連線後重新整理頁面。", "error");
+    setStatus(elements.bookshelfStatus, "EPUB 相依套件載入失敗；TXT 閱讀仍可使用。", "error");
   }
 }
 
