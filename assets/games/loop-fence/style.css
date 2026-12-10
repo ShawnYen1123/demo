@@ -92,6 +92,8 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
 #board[data-size="5"] .clue-text { font-size: 30.8px; }
 .clue-text.satisfied { fill: var(--clue-satisfied-color); }
 .clue-text.error { fill: var(--clue-error-color); }
+.clue-text.hint-focus, .dot.hint-focus { fill: var(--accent-warn); filter: drop-shadow(0 0 5px var(--accent-warn)); }
+.clue-text.hint-conflict, .dot.hint-conflict { fill: var(--accent-error); filter: drop-shadow(0 0 5px var(--accent-error)); }
 .edge-line { fill: none; stroke: var(--fence-color); stroke-width: 5; stroke-linecap: var(--fence-linecap); filter: var(--fence-glow); vector-effect: non-scaling-stroke; pointer-events: none; }
 .edge-line.winning { stroke: var(--fence-win-color); }
 .cross-mark { fill: none; stroke: var(--cross-color); stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -163,6 +165,7 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
   .muted { font-size: .67rem; }
   .timer-wrap time { font-size: .94rem; }
   .board-stage { width: min(100%, 52dvh, 460px, max(0px, calc(100dvh - 340px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))); flex: none; }
+  .board-stage.hint-visible { width: min(100%, 52dvh, 460px, max(0px, calc(100dvh - 400px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))); }
   .legend { flex: none; gap: 12px; padding: 6px 0 3px; font-size: .68rem; }
   .control-panel { width: min(100%, 460px); flex: none; gap: 6px; }
   .panel-section { padding: 7px 9px; }
@@ -198,6 +201,7 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
   .app-shell { padding-left: 8px; padding-right: 8px; }
   .legend { display: none; }
   .board-stage { width: min(100%, 52dvh, 460px, max(0px, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))); }
+  .board-stage.hint-visible { width: min(100%, 52dvh, 460px, max(0px, calc(100dvh - 310px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))); }
   .control-panel { gap: 4px; }
   .panel-section { padding: 4px 5px; }
   .panel-section h2 { display: none; }
@@ -211,7 +215,7 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
   html, body { height: auto; overflow-y: auto; }
   .app-shell { height: auto; min-height: 100dvh; }
   .workspace { flex: none; }
-  .board-stage { width: min(100%, 52dvh, 460px); }
+  .board-stage, .board-stage.hint-visible { width: min(100%, 52dvh, 460px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
