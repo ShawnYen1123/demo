@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="equation-traffic-light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e14">
+  <title>數迴 Loop Fence</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="back-link" href="../../index.html" aria-label="返回遊戲中心">←</a>
+      <div class="brand">
+        <h1>數迴 <span>Loop Fence</span></h1>
+        <p>連成唯一的封閉圍籬</p>
+      </div>
+      <div class="header-controls">
+        <label class="sr-only" for="difficulty">棋盤大小</label>
+        <select id="difficulty" aria-label="棋盤大小">
+          <option value="5">入門 5×5</option>
+          <option value="7">進階 7×7</option>
+          <option value="10">挑戰 10×10</option>
+        </select>
+        <label class="sr-only" for="themeSelect">外觀主題</label>
+        <select id="themeSelect" aria-label="外觀主題"></select>
+        <button id="statsButton" class="icon-button" type="button" aria-label="個人戰績">▤</button>
+        <button id="rulesButton" class="icon-button" type="button" aria-label="遊戲規則">?</button>
+      </div>
+    </header>
+
+    <section class="workspace" aria-label="數迴遊戲">
+      <div class="play-area">
+        <div class="status-row">
+          <div class="status-copy">
+            <span id="statusMessage" role="status" aria-live="polite">正在產生唯一解題目…</span>
+            <span id="puzzleInfo" class="muted"></span>
+          </div>
+          <div class="timer-wrap" aria-label="遊戲時間">
+            <span aria-hidden="true">◷</span>
+            <time id="timer">00:00</time>
+          </div>
+        </div>
+        <div class="board-stage">
+          <svg id="board" viewBox="0 0 600 600" role="img" aria-label="數迴棋盤" tabindex="0"></svg>
+          <div id="loading" class="loading" hidden>正在驗證題目唯一解…</div>
+        </div>
+        <div class="legend" aria-label="棋盤說明">
+          <span><i class="legend-line"></i>圍籬</span>
+          <span><i class="legend-cross">×</i>排除</span>
+          <span><i class="legend-number">3</i>該格周圍的圍籬數</span>
+        </div>
+      </div>
+
+      <aside class="control-panel" aria-label="遊戲控制">
+        <section class="panel-section">
+          <h2>輔助設定</h2>
+          <label class="switch-row"><input id="assistToggle" type="checkbox" checked><span>錯誤提示</span></label>
+          <label class="switch-row"><input id="autoCrossToggle" type="checkbox" checked><span>自動補 ×</span></label>
+          <label class="switch-row"><input id="vibrateToggle" type="checkbox"><span>觸覺回饋</span></label>
+        </section>
+        <section class="panel-section tool-section">
+          <h2>操作模式</h2>
+          <div class="tool-buttons" role="group" aria-label="操作模式">
+            <button id="lineTool" class="tool-button selected" type="button" aria-pressed="true">✏️ 畫線</button>
+            <button id="crossTool" class="tool-button" type="button" aria-pressed="false">✕ 打 ×</button>
+          </div>
+          <p class="muted desktop-tip">滑鼠右鍵可直接打 ×。按住並拖曳可連續操作。</p>
+        </section>
+        <section class="panel-section action-section">
+          <h2>棋局操作</h2>
+          <div class="action-grid">
+            <button id="undoButton" type="button">↶ 復原</button>
+            <button id="hintButton" type="button">💡 提示</button>
+            <button id="clearButton" type="button">清空</button>
+            <button id="newGameButton" class="primary-button" type="button">新局</button>
+          </div>
+        </section>
+        <section class="panel-section stats-section">
+          <div class="section-title-row"><h2>個人戰績</h2><button id="historyButton" class="text-button" type="button">完整紀錄</button></div>
+          <div class="stats-grid">
+            <div><strong id="winsStat">0</strong><span>完成局數</span></div>
+            <div><strong id="bestStat">—</strong><span>最佳時間</span></div>
+            <div><strong id="averageStat">—</strong><span>平均時間</span></div>
+          </div>
+          <p class="muted stats-note">戰績依目前本機帳號保存。</p>
+        </section>
+        <p class="keyboard-tip">快捷鍵：Space 模式・Z 復原・H 提示・R 清空・N 新局・Esc 關閉</p>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-heading">
+        <h2 id="modalTitle"></h2>
+        <button id="modalClose" class="icon-button" type="button" aria-label="關閉">×</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </section>
+  </div>
+
+  <script src="../sharedjs/account-store.js"></script>
+  <script src="../sharedjs/game-store.js"></script>
+  <script src="./engine.js"></script>
+  <script src="./theme-manager.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
