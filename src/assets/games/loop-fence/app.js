@@ -248,9 +248,9 @@
       const previewClass = state.tool === "cross" ? "edge-hover cross-preview" : "edge-hover";
       edgeParts.push(`<path class="${previewClass}" d="${state.tool === "cross" ? edgeCrossPath(state.hoverEdge) : edgePath(state.hoverEdge)}"/>`);
     }
-    if (state.hintPending) {
-      const hintClass = state.hintPending.kind === "error" ? "hint-error" : "hint-good";
-      edgeParts.push(`<path class="${state.hintPending.value === 2 ? "cross-mark" : "edge-line"} ${hintClass}" d="${state.hintPending.value === 2 ? edgeCrossPath(state.hintPending.edge) : edgePath(state.hintPending.edge)}"/>`);
+    if (state.hintPending && state.hintPending.phase === 2) {
+      const hint = state.hintPending;
+      edgeParts.push(`<path class="${hint.value === 2 ? "cross-mark" : "edge-line"} hint-good" d="${hint.value === 2 ? edgeCrossPath(hint.edge) : edgePath(hint.edge)}"/>`);
     }
 
     const clueParts = [];
@@ -267,7 +267,9 @@
         }
         const isError = state.assist && (on > clue || 4 - blocked < clue);
         const isSatisfied = on === clue;
-        const className = `clue-text${isError ? " error" : isSatisfied ? " satisfied" : ""}`;
+        const focused = state.hintPending && state.hintPending.source === "cell" && state.hintPending.index === index;
+        const focusClass = focused ? (state.hintPending.kind === "conflict" ? " hint-conflict" : " hint-focus") : "";
+        const className = `clue-text${isError ? " error" : isSatisfied ? " satisfied" : ""}${focusClass}`;
         const x = PAD + (c + 0.5) * cell;
         const y = PAD + (r + 0.5) * cell;
         clueParts.push(`<text class="${className}" x="${x}" y="${y}">${clue}</text>`);
@@ -279,8 +281,10 @@
       const r = Math.floor(vertex / (size + 1));
       const c = vertex % (size + 1);
       const degree = info.degree[vertex];
-      const className = `dot${state.assist && degree > 2 ? " error" : degree ? " active" : ""}`;
-      const radius = Math.max(2.4, Math.min(4.2, cell * 0.075));
+      const focused = state.hintPending && state.hintPending.source === "vertex" && state.hintPending.index === vertex;
+      const focusClass = focused ? (state.hintPending.kind === "conflict" ? " hint-conflict" : " hint-focus") : "";
+      const className = `dot${state.assist && degree > 2 ? " error" : degree ? " active" : ""}${focusClass}`;
+      const radius = Math.max(2.4, Math.min(4.2, cell * 0.075)) * (focused ? 1.7 : 1);
       dotParts.push(`<circle class="${className}" cx="${PAD + c * cell}" cy="${PAD + r * cell}" r="${radius}"/>`);
     }
     board.innerHTML =
@@ -290,15 +294,19 @@
       `<g aria-hidden="true">${dotParts.join("")}</g>`;
     board.setAttribute("aria-label", `${size} 乘 ${size} 數迴棋盤`);
     board.dataset.size = String(size);
+    $(".board-stage").classList.toggle("hint-visible", Boolean(state.hintPending || (state.gesture && state.gesture.hintMessage)));
     $("#undoButton").disabled = state.undoStack.length === 0 || state.won;
     $("#hintButton").disabled = state.won;
     $("#clearButton").disabled = state.won;
+    updatePuzzleStatus();
   }
 
   function updatePuzzleStatus() {
     const clueCount = state.puzzle.clues.filter(clue => clue !== null).length;
     $("#puzzleInfo").textContent = `${state.puzzle.size}×${state.puzzle.size}・${clueCount} 個線索`;
-    statusMessage.textContent = state.won ? "完成！你畫出唯一的封閉迴路。" : "依數字線索連成單一封閉迴路";
+    statusMessage.textContent = state.won ? "完成！你畫出唯一的封閉迴路。" :
+      state.hintPending ? state.hintPending.message :
+        state.gesture && state.gesture.hintMessage ? state.gesture.hintMessage : "依數字線索連成單一封閉迴路";
   }
 
   function generateNewGame(size) {
@@ -455,6 +463,7 @@
       visited: new Set(),
       lastDot: null,
       lastPoint: gesturePoint(event),
+      hintMessage: state.hintPending ? state.hintPending.message : null,
       changed: false
     };
     const point = state.gesture.lastPoint;
@@ -631,44 +640,75 @@
   function useHint() {
     if (!state.puzzle || state.won) return;
     if (state.hintPending) {
-      const { edge, value } = state.hintPending;
+      const hint = state.hintPending;
+      if (hint.kind === "conflict") return;
+      if (hint.phase === 1) {
+        hint.phase = 2;
+        hint.message = hint.value === 2 && state.autoCross[hint.edge]
+          ? `${hint.reason} 此邊已有自動 ×；再按可記為手動 ×。`
+          : `${hint.reason} 已標示位置；再按提示即可套用。`;
+        renderBoard();
+        return;
+      }
       state.undoStack.push(state.edges.slice());
       if (state.undoStack.length > 80) state.undoStack.shift();
-      state.edges[edge] = value;
+      state.edges[hint.edge] = hint.value;
       state.hintPending = null;
       state.hintsUsed = (state.hintsUsed || 0) + 1;
       startTimer();
       triggerVibration();
       renderBoard();
+      showToast("已套用提示，可使用復原返回。");
       checkWin();
       return;
     }
 
-    let target = -1;
-    for (let edge = 0; edge < state.edges.length; edge++) {
-      if ((state.edges[edge] === 1 && state.puzzle.solution[edge] === 0) ||
-          (state.edges[edge] === 2 && state.puzzle.solution[edge] === 1)) {
-        target = edge;
-        break;
-      }
-    }
-    const kind = target >= 0 ? "error" : "good";
-    if (target < 0) {
-      for (let edge = 0; edge < state.edges.length; edge++) {
-        if (state.puzzle.solution[edge] === 1 && state.edges[edge] !== 1) {
-          target = edge;
-          break;
-        }
-      }
-    }
-    if (target < 0) {
-      showToast("目前沒有需要提示的線段。");
+    const hint = engine.findLogicalHint(state.puzzle.geom, state.puzzle.clues, state.edges);
+    if (hint.kind === "none") {
+      showToast("目前無法用數字或頂點的基本規則推導下一步。");
       return;
     }
-    const value = state.puzzle.solution[target] ? 1 : 0;
-    state.hintPending = { edge: target, value, kind };
+    if (hint.kind === "inconclusive") {
+      showToast("目前無法在運算限制內確認盤面是否有解，請稍後再試。");
+      return;
+    }
+
+    const size = state.puzzle.size;
+    let reason;
+    if (hint.source === "cell") {
+      const location = `第 ${Math.floor(hint.index / size) + 1} 列第 ${hint.index % size + 1} 格`;
+      if (hint.kind === "conflict") {
+        reason = hint.on > hint.clue
+          ? `${location}是 ${hint.clue}，但已畫 ${hint.on} 條線，超過數字。`
+          : `${location}是 ${hint.clue}，但已畫與未決的邊合計只有 ${hint.on + hint.unknown.length} 條。`;
+      } else {
+        reason = hint.value === 2
+          ? `${location}是 ${hint.clue}，已有 ${hint.on} 條線；其餘未決邊都不能畫。`
+          : `${location}是 ${hint.clue}，已有 ${hint.on} 條線，剩下 ${hint.unknown.length} 邊都必須畫線。`;
+      }
+    } else if (hint.source === "vertex") {
+      const location = `第 ${Math.floor(hint.index / (size + 1)) + 1} 排第 ${hint.index % (size + 1) + 1} 個頂點`;
+      if (hint.kind === "conflict") {
+        reason = hint.on > 2
+          ? `${location}連接 ${hint.on} 條線，形成分岔。`
+          : `${location}只有 1 條線且沒有未決邊，形成斷頭。`;
+      } else if (hint.on === 2) {
+        reason = `${location}已有 2 條線，不能再畫線，否則會分岔。`;
+      } else if (hint.value === 1) {
+        reason = `${location}已有 1 條線，只剩 1 邊未決；必須畫線才不會斷頭。`;
+      } else {
+        reason = `${location}沒有線且只剩 1 邊未決；不能畫線，否則會斷頭。`;
+      }
+    } else {
+      reason = "目前畫線或 × 的組合無法形成符合所有線索的單一迴路。";
+    }
+    hint.phase = 1;
+    hint.reason = reason;
+    hint.message = hint.kind === "conflict"
+      ? `${reason} 請檢查或復原後再使用提示。`
+      : `${reason} 再按提示標示位置。`;
+    state.hintPending = hint;
     renderBoard();
-    showToast("提示已標示；再次按「提示」套用修正。");
   }
 
   function openModal(title, html) {
@@ -689,7 +729,8 @@
       "<li>點擊邊線即可畫線；切換「打 ×」模式可標記排除線段。</li>",
       "<li>按住並拖曳可連續操作；桌面滑鼠右鍵直接標記 ×。</li>",
       "<li>每個格點只能有 0 或 2 條圍籬相連，最後必須形成單一迴路。</li>",
-      "<li>按兩次提示：第一次標示建議，第二次套用。</li>",
+      "<li>智慧提示先說明數字或頂點的推理；第二次標示位置，第三次套用，可用復原還原。若盤面衝突，請先修正。</li>",
+      "<li>目前提示支援數字與頂點基本規則；需要進階推理時，不會直接透露答案。</li>",
       "</ul>"
     ].join(""));
   }

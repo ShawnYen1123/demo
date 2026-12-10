@@ -88,6 +88,87 @@ test("solver rejects separate loops and reports exhausted search budgets", () =>
   assert.equal(result.aborted, true);
 });
 
+test("logical hints derive cell and vertex moves from player marks", () => {
+  const geom = engine.createGeometry(5);
+  const clues = Array(25).fill(null);
+  const edges = new Uint8Array(geom.totalEdges);
+  clues[0] = 3;
+  const [top, right, bottom, left] = geom.cellEdges[0];
+  edges[top] = 1;
+  edges[bottom] = 2;
+  let hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.kind, "hint");
+  assert.equal(hint.source, "cell");
+  assert.equal(hint.edge, right);
+  assert.equal(hint.value, 1);
+  assert.equal(hint.on, 1);
+  assert.equal(hint.unknown.length, 2);
+
+  clues[0] = null;
+  edges.fill(0);
+  edges[top] = 1;
+  hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.kind, "hint");
+  assert.equal(hint.source, "vertex");
+  assert.equal(hint.index, 0);
+  assert.equal(hint.edge, left);
+  assert.equal(hint.value, 1);
+});
+
+test("logical hints reject local and global conflicts without assuming crosses are correct", () => {
+  const geom = engine.createGeometry(5);
+  const clues = Array(25).fill(null);
+  const edges = new Uint8Array(geom.totalEdges);
+  clues[0] = 0;
+  edges[geom.cellEdges[0][0]] = 1;
+  let hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.kind, "conflict");
+  assert.equal(hint.source, "cell");
+
+  clues[0] = null;
+  edges.fill(0);
+  for (const edge of geom.cellEdges[0]) edges[edge] = 1;
+  edges[geom.cellEdges[24][0]] = 1;
+  hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.kind, "conflict");
+  assert.equal(hint.source, null);
+
+  const solution = rectangleSolution(geom, 0, 0, 1, 2);
+  const fullClues = engine.getClues(geom, solution);
+  edges.fill(0);
+  edges[geom.cellEdges[0][0]] = 2;
+  hint = engine.findLogicalHint(geom, fullClues, edges);
+  assert.equal(hint.kind, "conflict");
+  assert.equal(hint.source, null);
+});
+
+test("logical hints do not invent deductions or treat exhausted searches as proof", () => {
+  const geom = engine.createGeometry(5);
+  const clues = Array(25).fill(null);
+  const edges = new Uint8Array(geom.totalEdges);
+  assert.equal(engine.findLogicalHint(geom, clues, edges).kind, "none");
+  assert.equal(engine.countSolutions(geom, clues, { initialEdges: edges, limit: 1, maxNodes: 1 }).aborted, true);
+  edges[0] = 3;
+  assert.throws(() => engine.countSolutions(geom, clues, { initialEdges: edges }), /Invalid edge state/);
+});
+
+test("logical hints on generated puzzles agree with the verified loop", () => {
+  for (const size of [5, 7, 10]) {
+    for (let sample = 0; sample < 5; sample++) {
+      const puzzle = engine.generatePuzzle(size, { random: seededRandom(size * 100 + sample) });
+      const edges = new Uint8Array(puzzle.geom.totalEdges);
+      for (let edge = 0; edge < edges.length; edge++) {
+        if (edge % 5 === 0) edges[edge] = puzzle.solution[edge] ? 1 : 2;
+      }
+      const hint = engine.findLogicalHint(puzzle.geom, puzzle.clues, edges);
+      assert.notEqual(hint.kind, "conflict", `${size}x${size} sample ${sample}`);
+      if (hint.kind === "hint") {
+        assert.equal(hint.value === 1 ? 1 : 0, puzzle.solution[hint.edge]);
+      }
+    }
+  }
+});
+
 test("independent solver agrees on unsolvable, ambiguous and unique 5x5 puzzles", () => {
   const geom = engine.createGeometry(5);
   const solution = rectangleSolution(geom, 0, 0, 1, 2);

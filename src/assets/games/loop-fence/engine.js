@@ -254,6 +254,14 @@
     const preferred = settings.preferred || null;
     const values = new Int8Array(geom.totalEdges);
     values.fill(-1);
+    if (settings.initialEdges) {
+      if (settings.initialEdges.length !== geom.totalEdges) throw new RangeError("Invalid edge state length");
+      for (let edge = 0; edge < values.length; edge++) {
+        const value = settings.initialEdges[edge];
+        if (value !== 0 && value !== 1 && value !== 2) throw new RangeError("Invalid edge state");
+        if (value !== 0) values[edge] = value === 1 ? 1 : 0;
+      }
+    }
     let nodes = 0;
     let aborted = false;
     const solutions = [];
@@ -438,6 +446,57 @@
     };
   }
 
+  function findLogicalHint(geom, clues, edges) {
+    if (edges.length !== geom.totalEdges || clues.length !== geom.cellEdges.length) {
+      throw new RangeError("Invalid hint board state");
+    }
+    const cells = [];
+    const vertices = [];
+    function count(edgeIndices) {
+      let on = 0;
+      const unknown = [];
+      for (const edge of edgeIndices) {
+        if (edges[edge] === 1) on++;
+        else if (edges[edge] === 0) unknown.push(edge);
+        else if (edges[edge] !== 2) throw new RangeError("Invalid edge state");
+      }
+      return { on, unknown };
+    }
+
+    for (let cell = 0; cell < clues.length; cell++) {
+      if (clues[cell] === null) continue;
+      const info = count(geom.cellEdges[cell]);
+      cells.push({ index: cell, clue: clues[cell], ...info });
+      if (info.on > clues[cell] || info.on + info.unknown.length < clues[cell]) {
+        return { kind: "conflict", source: "cell", index: cell, clue: clues[cell], ...info };
+      }
+    }
+    for (let vertex = 0; vertex < geom.vertEdges.length; vertex++) {
+      const info = count(geom.vertEdges[vertex]);
+      vertices.push({ index: vertex, ...info });
+      if (info.on > 2 || (info.on === 1 && info.unknown.length === 0)) {
+        return { kind: "conflict", source: "vertex", index: vertex, ...info };
+      }
+    }
+
+    const check = countSolutions(geom, clues, { initialEdges: edges, limit: 1, maxNodes: 2000 });
+    if (!check.found) return { kind: check.aborted ? "inconclusive" : "conflict", source: null };
+
+    for (const cell of cells) {
+      if (!cell.unknown.length) continue;
+      const value = cell.on === cell.clue ? 2 :
+        cell.on + cell.unknown.length === cell.clue ? 1 : 0;
+      if (value) return { kind: "hint", source: "cell", edge: cell.unknown[0], value, ...cell };
+    }
+    for (const vertex of vertices) {
+      if (!vertex.unknown.length) continue;
+      const value = vertex.on === 2 || (vertex.on === 0 && vertex.unknown.length === 1) ? 2 :
+        vertex.on === 1 && vertex.unknown.length === 1 ? 1 : 0;
+      if (value) return { kind: "hint", source: "vertex", edge: vertex.unknown[0], value, ...vertex };
+    }
+    return { kind: "none" };
+  }
+
   function createRegion(size, random) {
     const rand = random || Math.random;
     const cells = size * size;
@@ -525,6 +584,7 @@
     getClues,
     createsSingleLoop,
     countSolutions,
+    findLogicalHint,
     generatePuzzle
   };
 })(globalThis);

@@ -28,6 +28,7 @@ function createGame(options = {}) {
       classList: {
         add: name => classes.add(name),
         remove: name => classes.delete(name),
+        contains: name => classes.has(name),
         toggle(name, enabled) {
           if (enabled === undefined ? !classes.has(name) : enabled) classes.add(name);
           else classes.delete(name);
@@ -72,8 +73,10 @@ function createGame(options = {}) {
   const inside = new Uint8Array(25);
   inside[12] = 1;
   const solution = engine.boundaryEdges(geom, inside);
+  const clues = Array(25).fill(null);
+  if (!options.noClues) clues[0] = 0;
   engine.generatePuzzle = () => ({
-    geom, size: 5, clues: Array(25).fill(null), solution, id: "test-puzzle"
+    geom, size: 5, clues, solution, id: "test-puzzle"
   });
 
   const window = {
@@ -149,6 +152,8 @@ function countClass(html, name) {
 test("fast line and right-click cross drags cover skipped edges and undo together", () => {
   for (const [button, className] of [[0, "edge-line"], [2, "cross-mark"]]) {
     const game = createGame();
+    game.element("#autoCrossToggle").checked = false;
+    game.element("#autoCrossToggle").listeners.change({ target: game.element("#autoCrossToggle") });
     game.pointer("pointerdown", 0.5, 0, button);
     game.pointer("pointermove", 3.5, 0, button);
     game.pointer("pointerup", 3.5, 0, button);
@@ -174,21 +179,69 @@ test("pointer release processes a final movement without a move event", () => {
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 4);
 });
 
-test("hint remains available for a second click after more than two seconds", () => {
+test("hint explains, highlights and applies a deduction, which can be undone", () => {
   const game = createGame();
+  game.element("#autoCrossToggle").checked = false;
+  game.element("#autoCrossToggle").listeners.change({ target: game.element("#autoCrossToggle") });
   game.element("#hintButton").click();
   game.advance(2500);
+  assert.match(game.element("#statusMessage").textContent, /第 1 列第 1 格是 0/);
+  assert.match(game.element("#board").innerHTML, /clue-text[^"]*hint-focus/);
+  assert.doesNotMatch(game.element("#board").innerHTML, /hint-good/);
+  game.element("#hintButton").click();
   assert.match(game.element("#board").innerHTML, /hint-good/);
+  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 1);
   game.element("#hintButton").click();
   assert.doesNotMatch(game.element("#board").innerHTML, /hint-good/);
+  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 1);
+  game.element("#undoButton").click();
+  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 0);
+  assert.match(game.element("#statusMessage").textContent, /依數字線索/);
+});
+
+test("hint reports a conflicting clue instead of applying an inference", () => {
+  const game = createGame();
+  game.pointer("pointerdown", 0.5, 0);
+  game.pointer("pointerup", 0.5, 0);
+  game.element("#hintButton").click();
+  assert.match(game.element("#statusMessage").textContent, /超過數字/);
+  assert.match(game.element("#board").innerHTML, /hint-conflict/);
+  game.element("#hintButton").click();
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 1);
   game.element("#undoButton").click();
+  assert.doesNotMatch(game.element("#board").innerHTML, /hint-conflict/);
+});
+
+test("the hint layout stays stable during a drag that dismisses it", () => {
+  const game = createGame();
+  game.element("#hintButton").click();
+  const message = game.element("#statusMessage").textContent;
+  game.pointer("pointerdown", 1.5, 0);
+  assert.equal(game.element("#statusMessage").textContent, message);
+  assert.equal(game.element(".board-stage").classList.contains("hint-visible"), true);
+  game.pointer("pointerup", 1.5, 0);
+  assert.match(game.element("#statusMessage").textContent, /依數字線索/);
+  assert.equal(game.element(".board-stage").classList.contains("hint-visible"), false);
+});
+
+test("hint does not reveal the stored solution when no basic deduction exists", () => {
+  const game = createGame({ noClues: true });
+  game.element("#hintButton").click();
+  assert.match(game.element("#toast").textContent, /無法用數字或頂點/);
+  assert.doesNotMatch(game.element("#board").innerHTML, /hint-good|hint-focus/);
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 0);
 });
 
+function finishGame(game) {
+  for (const [x, y] of [[2.5, 2], [3, 2.5], [2.5, 3], [2, 2.5]]) {
+    game.pointer("pointerdown", x, y);
+    game.pointer("pointerup", x, y);
+  }
+}
+
 test("a local storage failure remains visible after winning", () => {
   const game = createGame({ failRuns: true });
-  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  finishGame(game);
   assert.match(game.element("#statusMessage").textContent, /完成/);
   assert.match(game.element("#toast").textContent, /戰績未能儲存/);
   assert.equal(game.storage.has("loop_fence_runs_v1"), false);
@@ -202,7 +255,7 @@ test("a silent shared storage failure reports the partial save", () => {
       emitGameEvent() { throw new Error("event must not be emitted"); }
     }
   });
-  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  finishGame(game);
   assert.equal(game.storage.has("loop_fence_runs_v1"), true);
   assert.match(game.element("#toast").textContent, /本機戰績已儲存，但共用戰績未能更新/);
 });
@@ -216,7 +269,7 @@ test("successful local and shared saves still show the win message", () => {
       emitGameEvent() {}
     }
   });
-  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  finishGame(game);
   assert.equal(game.storage.has("loop_fence_runs_v1"), true);
   assert.match(game.element("#toast").textContent, /完成！已確認/);
 });
