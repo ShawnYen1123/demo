@@ -1,0 +1,222 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const gameDir = path.join(__dirname, "../../src/assets/games/loop-fence");
+const engineSource = fs.readFileSync(path.join(gameDir, "engine.js"), "utf8");
+const appSource = fs.readFileSync(path.join(gameDir, "app.js"), "utf8");
+
+function createGame(options = {}) {
+  let now = 0;
+  let timerId = 0;
+  const timers = new Map();
+  const elements = new Map();
+  const storage = new Map();
+  const performance = { now: () => now };
+
+  function makeElement() {
+    const listeners = {};
+    const classes = new Set();
+    return {
+      listeners,
+      dataset: {},
+      style: { setProperty() {} },
+      classList: {
+        add: name => classes.add(name),
+        remove: name => classes.delete(name),
+        toggle(name, enabled) {
+          if (enabled === undefined ? !classes.has(name) : enabled) classes.add(name);
+          else classes.delete(name);
+        }
+      },
+      value: "",
+      textContent: "",
+      innerHTML: "",
+      hidden: false,
+      disabled: false,
+      checked: false,
+      addEventListener(name, callback) { listeners[name] = callback; },
+      setAttribute() {},
+      append() {},
+      focus() {},
+      matches() { return false; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 600, height: 600 }; },
+      setPointerCapture() {},
+      hasPointerCapture() { return false; },
+      click() { if (!this.disabled && listeners.click) listeners.click({ target: this }); }
+    };
+  }
+
+  function element(selector) {
+    if (!elements.has(selector)) elements.set(selector, makeElement());
+    return elements.get(selector);
+  }
+
+  const document = {
+    documentElement: { dataset: { theme: "equation-traffic-light" } },
+    querySelector: element,
+    createElement: makeElement,
+    addEventListener() {}
+  };
+  element("#difficulty").value = "5";
+
+  const engineContext = { performance, console };
+  engineContext.globalThis = engineContext;
+  vm.runInNewContext(engineSource, engineContext);
+  const engine = engineContext.LoopFenceEngine;
+  const geom = engine.createGeometry(5);
+  const inside = new Uint8Array(25);
+  inside[12] = 1;
+  const solution = engine.boundaryEdges(geom, inside);
+  engine.generatePuzzle = () => ({
+    geom, size: 5, clues: Array(25).fill(null), solution, id: "test-puzzle"
+  });
+
+  const window = {
+    LoopFenceEngine: engine,
+    LoopFenceThemeManager: {
+      listThemes: () => [{ id: "equation-traffic-light", name: "科技風" }],
+      getSavedThemeId: () => null,
+      applyTheme: id => ({ id })
+    },
+    ArcadeAccountStore: {
+      LOCAL_ACCOUNT_ID: "local-player",
+      getActiveAccountId: () => "local-player"
+    },
+    ArcadeGameStore: options.gameStore || null
+  };
+  const localStorage = {
+    getItem: key => storage.has(key) ? storage.get(key) : null,
+    setItem(key, value) {
+      if (options.failRuns && key === "loop_fence_runs_v1") throw new Error("storage full");
+      storage.set(key, value);
+    }
+  };
+  const context = {
+    window, document, localStorage, performance,
+    navigator: {},
+    console: { error() {} },
+    setTimeout(callback, delay) {
+      const id = ++timerId;
+      timers.set(id, { callback, at: now + delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    setInterval() { return ++timerId; },
+    clearInterval() {}
+  };
+  vm.runInNewContext(appSource, context);
+
+  function advance(ms) {
+    const target = now + ms;
+    for (;;) {
+      const due = [...timers.entries()]
+        .filter(([, timer]) => timer.at <= target)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      now = due[1].at;
+      due[1].callback();
+    }
+    now = target;
+  }
+
+  advance(0);
+  return {
+    element, storage, advance,
+    pointer(name, x, y, button = 0) {
+      element("#board").listeners[name]({
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button,
+        clientX: 54 + x * 492 / 5,
+        clientY: 54 + y * 492 / 5,
+        preventDefault() {}
+      });
+    }
+  };
+}
+
+function countClass(html, name) {
+  return (html.match(new RegExp(`class="${name}(?:\\s|")`, "g")) || []).length;
+}
+
+test("fast line and right-click cross drags cover skipped edges and undo together", () => {
+  for (const [button, className] of [[0, "edge-line"], [2, "cross-mark"]]) {
+    const game = createGame();
+    game.pointer("pointerdown", 0.5, 0, button);
+    game.pointer("pointermove", 3.5, 0, button);
+    game.pointer("pointerup", 3.5, 0, button);
+    assert.equal(countClass(game.element("#board").innerHTML, className), 4);
+    game.element("#undoButton").click();
+    assert.equal(countClass(game.element("#board").innerHTML, className), 0);
+  }
+});
+
+test("fast drag can turn at a vertex without skipping edges", () => {
+  const game = createGame();
+  game.pointer("pointerdown", 0, 0);
+  game.pointer("pointermove", 3, 0);
+  game.pointer("pointermove", 3, 2);
+  game.pointer("pointerup", 3, 2);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 5);
+});
+
+test("pointer release processes a final movement without a move event", () => {
+  const game = createGame();
+  game.pointer("pointerdown", 0.5, 0);
+  game.pointer("pointerup", 3.5, 0);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 4);
+});
+
+test("hint remains available for a second click after more than two seconds", () => {
+  const game = createGame();
+  game.element("#hintButton").click();
+  game.advance(2500);
+  assert.match(game.element("#board").innerHTML, /hint-good/);
+  game.element("#hintButton").click();
+  assert.doesNotMatch(game.element("#board").innerHTML, /hint-good/);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 1);
+  game.element("#undoButton").click();
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 0);
+});
+
+test("a local storage failure remains visible after winning", () => {
+  const game = createGame({ failRuns: true });
+  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  assert.match(game.element("#statusMessage").textContent, /完成/);
+  assert.match(game.element("#toast").textContent, /戰績未能儲存/);
+  assert.equal(game.storage.has("loop_fence_runs_v1"), false);
+});
+
+test("a silent shared storage failure reports the partial save", () => {
+  const game = createGame({
+    gameStore: {
+      saveGameRecord() {},
+      getGameRecord() { return null; },
+      emitGameEvent() { throw new Error("event must not be emitted"); }
+    }
+  });
+  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  assert.equal(game.storage.has("loop_fence_runs_v1"), true);
+  assert.match(game.element("#toast").textContent, /本機戰績已儲存，但共用戰績未能更新/);
+});
+
+test("successful local and shared saves still show the win message", () => {
+  let saved;
+  const game = createGame({
+    gameStore: {
+      saveGameRecord(accountId, gameId, data) { saved = { accountId, gameId, data }; },
+      getGameRecord() { return saved; },
+      emitGameEvent() {}
+    }
+  });
+  for (let i = 0; i < 8; i++) game.element("#hintButton").click();
+  assert.equal(game.storage.has("loop_fence_runs_v1"), true);
+  assert.match(game.element("#toast").textContent, /完成！已確認/);
+});
