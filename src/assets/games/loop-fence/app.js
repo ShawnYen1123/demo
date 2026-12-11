@@ -5,8 +5,8 @@
   const DEFAULT_THEME_ID = "equation-traffic-light";
   const RUNS_KEY = "loop_fence_runs_v1";
   const OPTIONS_KEY = "loop_fence_options_v1";
-  const PAD = 54;
-  const BOARD_SPAN = 492;
+  const PAD = 15;
+  const BOARD_SPAN = 570;
   const SVG_SIZE = 600;
   const $ = selector => document.querySelector(selector);
   const board = $("#board");
@@ -248,9 +248,10 @@
       const previewClass = state.tool === "cross" ? "edge-hover cross-preview" : "edge-hover";
       edgeParts.push(`<path class="${previewClass}" d="${state.tool === "cross" ? edgeCrossPath(state.hoverEdge) : edgePath(state.hoverEdge)}"/>`);
     }
-    if (state.hintPending && state.hintPending.phase === 2) {
-      const hint = state.hintPending;
-      edgeParts.push(`<path class="${hint.value === 2 ? "cross-mark" : "edge-line"} hint-good" d="${hint.value === 2 ? edgeCrossPath(hint.edge) : edgePath(hint.edge)}"/>`);
+    if (state.hintPending && state.hintPending.kind === "hint") {
+      for (const target of state.hintPending.targetEdges) {
+        edgeParts.push(`<path class="${target.value === 2 ? "cross-mark" : "edge-line"} hint-good" d="${target.value === 2 ? edgeCrossPath(target.edge) : edgePath(target.edge)}"/>`);
+      }
     }
 
     const clueParts = [];
@@ -297,6 +298,9 @@
     $(".board-stage").classList.toggle("hint-visible", Boolean(state.hintPending || (state.gesture && state.gesture.hintMessage)));
     $("#undoButton").disabled = state.undoStack.length === 0 || state.won;
     $("#hintButton").disabled = state.won;
+    $("#hintButton").textContent = state.hintPending && state.hintPending.kind === "hint"
+      ? "✨ 幫我填入"
+      : "💡 提示";
     $("#clearButton").disabled = state.won;
     updatePuzzleStatus();
   }
@@ -642,23 +646,15 @@
     if (state.hintPending) {
       const hint = state.hintPending;
       if (hint.kind === "conflict") return;
-      if (hint.phase === 1) {
-        hint.phase = 2;
-        hint.message = hint.value === 2 && state.autoCross[hint.edge]
-          ? `${hint.reason} 此邊已有自動 ×；再按可記為手動 ×。`
-          : `${hint.reason} 已標示位置；再按提示即可套用。`;
-        renderBoard();
-        return;
-      }
       state.undoStack.push(state.edges.slice());
       if (state.undoStack.length > 80) state.undoStack.shift();
-      state.edges[hint.edge] = hint.value;
+      for (const target of hint.targetEdges) state.edges[target.edge] = target.value;
       state.hintPending = null;
       state.hintsUsed = (state.hintsUsed || 0) + 1;
       startTimer();
       triggerVibration();
       renderBoard();
-      showToast("已套用提示，可使用復原返回。");
+      showToast(`已套用 ${hint.targetEdges.length} 條提示標記，可使用復原返回。`);
       checkWin();
       return;
     }
@@ -675,24 +671,41 @@
 
     const size = state.puzzle.size;
     let reason;
+    if (hint.kind === "conflict" && hint.source === "cell") {
+      const location = `第 ${Math.floor(hint.index / size) + 1} 列第 ${hint.index % size + 1} 格`;
+      reason = hint.on > hint.clue
+        ? `${location}是 ${hint.clue}，但已畫 ${hint.on} 條線，超過數字。`
+        : `${location}是 ${hint.clue}，但已畫與未決的邊合計只有 ${hint.on + hint.unknown.length} 條。`;
+      hint.message = `${reason} 請修正或復原後再使用提示。`;
+      state.hintPending = hint;
+      renderBoard();
+      return;
+    }
+    if (hint.kind === "conflict" && hint.source === "vertex") {
+      const location = `第 ${Math.floor(hint.index / (size + 1)) + 1} 排第 ${hint.index % (size + 1) + 1} 個頂點`;
+      reason = hint.on > 2
+        ? `${location}連接 ${hint.on} 條線，形成分岔。`
+        : `${location}只有 1 條線且沒有未決邊，形成斷頭。`;
+      hint.message = `${reason} 請修正或復原後再使用提示。`;
+      state.hintPending = hint;
+      renderBoard();
+      return;
+    }
+    if (hint.kind === "conflict") {
+      hint.message = "目前線段與數字線索無法同時成立，請修正或復原最近的操作。";
+      state.hintPending = hint;
+      renderBoard();
+      return;
+    }
+
     if (hint.source === "cell") {
       const location = `第 ${Math.floor(hint.index / size) + 1} 列第 ${hint.index % size + 1} 格`;
-      if (hint.kind === "conflict") {
-        reason = hint.on > hint.clue
-          ? `${location}是 ${hint.clue}，但已畫 ${hint.on} 條線，超過數字。`
-          : `${location}是 ${hint.clue}，但已畫與未決的邊合計只有 ${hint.on + hint.unknown.length} 條。`;
-      } else {
-        reason = hint.value === 2
-          ? `${location}是 ${hint.clue}，已有 ${hint.on} 條線；其餘未決邊都不能畫。`
-          : `${location}是 ${hint.clue}，已有 ${hint.on} 條線，剩下 ${hint.unknown.length} 邊都必須畫線。`;
-      }
+      reason = hint.value === 2
+        ? `${location}是 ${hint.clue}，已有 ${hint.on} 條線；其餘 ${hint.unknown.length} 條未決邊都不能畫。`
+        : `${location}是 ${hint.clue}，已有 ${hint.on} 條線，剩下 ${hint.unknown.length} 條未決邊都必須畫線。`;
     } else if (hint.source === "vertex") {
       const location = `第 ${Math.floor(hint.index / (size + 1)) + 1} 排第 ${hint.index % (size + 1) + 1} 個頂點`;
-      if (hint.kind === "conflict") {
-        reason = hint.on > 2
-          ? `${location}連接 ${hint.on} 條線，形成分岔。`
-          : `${location}只有 1 條線且沒有未決邊，形成斷頭。`;
-      } else if (hint.on === 2) {
+      if (hint.on === 2) {
         reason = `${location}已有 2 條線，不能再畫線，否則會分岔。`;
       } else if (hint.value === 1) {
         reason = `${location}已有 1 條線，只剩 1 邊未決；必須畫線才不會斷頭。`;
@@ -702,11 +715,8 @@
     } else {
       reason = "目前畫線或 × 的組合無法形成符合所有線索的單一迴路。";
     }
-    hint.phase = 1;
     hint.reason = reason;
-    hint.message = hint.kind === "conflict"
-      ? `${reason} 請檢查或復原後再使用提示。`
-      : `${reason} 再按提示標示位置。`;
+    hint.message = `${reason} 相關線段已高亮；再按「幫我填入」即可套用。`;
     state.hintPending = hint;
     renderBoard();
   }

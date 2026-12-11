@@ -103,6 +103,10 @@ test("logical hints derive cell and vertex moves from player marks", () => {
   assert.equal(hint.value, 1);
   assert.equal(hint.on, 1);
   assert.equal(hint.unknown.length, 2);
+  assert.deepEqual(
+    Array.from(hint.targetEdges, target => [target.edge, target.value]),
+    [[right, 1], [left, 1]]
+  );
 
   clues[0] = null;
   edges.fill(0);
@@ -113,6 +117,37 @@ test("logical hints derive cell and vertex moves from player marks", () => {
   assert.equal(hint.index, 0);
   assert.equal(hint.edge, left);
   assert.equal(hint.value, 1);
+  assert.deepEqual(Array.from(hint.targetEdges, target => [target.edge, target.value]), [[left, 1]]);
+
+  const centerCell = 2 * geom.size + 2;
+  const centerCellEdges = geom.cellEdges[centerCell];
+  clues[centerCell] = 2;
+  edges.fill(0);
+  edges[centerCellEdges[0]] = 1;
+  edges[centerCellEdges[2]] = 1;
+  hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.source, "cell");
+  assert.equal(hint.index, centerCell);
+  assert.equal(hint.value, 2);
+  assert.deepEqual(
+    Array.from(hint.targetEdges, target => [target.edge, target.value]),
+    [[centerCellEdges[1], 2], [centerCellEdges[3], 2]]
+  );
+
+  clues[centerCell] = null;
+  edges.fill(0);
+  const centerVertex = 2 * (geom.size + 1) + 2;
+  const vertexEdges = geom.vertEdges[centerVertex];
+  edges[vertexEdges[0]] = 1;
+  edges[vertexEdges[1]] = 1;
+  hint = engine.findLogicalHint(geom, clues, edges);
+  assert.equal(hint.source, "vertex");
+  assert.equal(hint.index, centerVertex);
+  assert.equal(hint.value, 2);
+  assert.deepEqual(
+    Array.from(hint.targetEdges, target => [target.edge, target.value]),
+    Array.from(vertexEdges).slice(2).map(edge => [edge, 2])
+  );
 });
 
 test("logical hints reject local and global conflicts without assuming crosses are correct", () => {
@@ -163,7 +198,9 @@ test("logical hints on generated puzzles agree with the verified loop", () => {
       const hint = engine.findLogicalHint(puzzle.geom, puzzle.clues, edges);
       assert.notEqual(hint.kind, "conflict", `${size}x${size} sample ${sample}`);
       if (hint.kind === "hint") {
-        assert.equal(hint.value === 1 ? 1 : 0, puzzle.solution[hint.edge]);
+        for (const target of hint.targetEdges) {
+          assert.equal(target.value === 1 ? 1 : 0, puzzle.solution[target.edge]);
+        }
       }
     }
   }

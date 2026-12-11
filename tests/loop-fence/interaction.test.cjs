@@ -137,8 +137,8 @@ function createGame(options = {}) {
         pointerType: "mouse",
         isPrimary: true,
         button,
-        clientX: 54 + x * 492 / 5,
-        clientY: 54 + y * 492 / 5,
+        clientX: 15 + x * 570 / 5,
+        clientY: 15 + y * 570 / 5,
         preventDefault() {}
       });
     }
@@ -179,21 +179,19 @@ test("pointer release processes a final movement without a move event", () => {
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 4);
 });
 
-test("hint explains, highlights and applies a deduction, which can be undone", () => {
+test("hint explains and highlights a deduction, then applies the full group with one undo", () => {
   const game = createGame();
   game.element("#autoCrossToggle").checked = false;
   game.element("#autoCrossToggle").listeners.change({ target: game.element("#autoCrossToggle") });
   game.element("#hintButton").click();
-  game.advance(2500);
   assert.match(game.element("#statusMessage").textContent, /第 1 列第 1 格是 0/);
+  assert.match(game.element("#hintButton").textContent, /幫我填入/);
   assert.match(game.element("#board").innerHTML, /clue-text[^"]*hint-focus/);
-  assert.doesNotMatch(game.element("#board").innerHTML, /hint-good/);
-  game.element("#hintButton").click();
   assert.match(game.element("#board").innerHTML, /hint-good/);
-  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 1);
+  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 4);
   game.element("#hintButton").click();
   assert.doesNotMatch(game.element("#board").innerHTML, /hint-good/);
-  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 1);
+  assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 4);
   game.element("#undoButton").click();
   assert.equal(countClass(game.element("#board").innerHTML, "cross-mark"), 0);
   assert.match(game.element("#statusMessage").textContent, /依數字線索/);

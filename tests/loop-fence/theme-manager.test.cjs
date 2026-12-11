@@ -37,7 +37,7 @@ test("signal-light theme replaces the retired theme and can be saved and applied
 
   manager.applyTheme("equation-traffic-light");
   assert.equal(root.dataset.theme, "equation-traffic-light");
-  assert.equal(properties.get("--bg-panel"), "#151a24");
-  assert.equal(properties.get("meta:content"), "#0b0e14");
+  assert.equal(properties.get("--bg-panel"), "#111622");
+  assert.equal(properties.get("meta:content"), "#0b0f17");
   assert.equal(manager.getSavedThemeId(), "equation-traffic-light");
 });

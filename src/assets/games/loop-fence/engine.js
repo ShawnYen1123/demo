@@ -486,13 +486,35 @@
       if (!cell.unknown.length) continue;
       const value = cell.on === cell.clue ? 2 :
         cell.on + cell.unknown.length === cell.clue ? 1 : 0;
-      if (value) return { kind: "hint", source: "cell", edge: cell.unknown[0], value, ...cell };
+      if (!value) continue;
+      const targetEdges = cell.unknown.map(edge => ({ edge, value }));
+      return {
+        kind: "hint",
+        source: "cell",
+        rule: value === 2 ? "cell-complete" : "cell-required",
+        level: 1,
+        edge: targetEdges[0].edge,
+        value,
+        targetEdges,
+        ...cell
+      };
     }
     for (const vertex of vertices) {
       if (!vertex.unknown.length) continue;
       const value = vertex.on === 2 || (vertex.on === 0 && vertex.unknown.length === 1) ? 2 :
         vertex.on === 1 && vertex.unknown.length === 1 ? 1 : 0;
-      if (value) return { kind: "hint", source: "vertex", edge: vertex.unknown[0], value, ...vertex };
+      if (!value) continue;
+      const targetEdges = vertex.unknown.map(edge => ({ edge, value }));
+      return {
+        kind: "hint",
+        source: "vertex",
+        rule: value === 2 ? "vertex-complete" : "vertex-required",
+        level: 2,
+        edge: targetEdges[0].edge,
+        value,
+        targetEdges,
+        ...vertex
+      };
     }
     return { kind: "none" };
   }
