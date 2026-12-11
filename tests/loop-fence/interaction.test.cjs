@@ -75,9 +75,11 @@ function createGame(options = {}) {
   const solution = engine.boundaryEdges(geom, inside);
   const clues = Array(25).fill(null);
   if (!options.noClues) clues[0] = 0;
-  engine.generatePuzzle = () => ({
-    geom, size: 5, clues, solution, id: "test-puzzle"
-  });
+  const puzzle = options.uniquePuzzle
+    ? engine.generatePuzzle(5)
+    : { geom, size: 5, clues, solution, id: "test-puzzle" };
+  engine.generatePuzzle = () => puzzle;
+  if (options.noBasicHint) engine.findLogicalHint = () => ({ kind: "none" });
 
   const window = {
     LoopFenceEngine: engine,
@@ -130,7 +132,7 @@ function createGame(options = {}) {
 
   advance(0);
   return {
-    element, storage, advance,
+    element, storage, advance, puzzle,
     pointer(name, x, y, button = 0) {
       element("#board").listeners[name]({
         pointerId: 1,
@@ -170,6 +172,34 @@ test("fast drag can turn at a vertex without skipping edges", () => {
   game.pointer("pointermove", 3, 2);
   game.pointer("pointerup", 3, 2);
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 5);
+});
+
+test("clearing the board requires confirmation and can be cancelled", () => {
+  const game = createGame();
+  game.pointer("pointerdown", 0.5, 0);
+  game.pointer("pointerup", 0.5, 0);
+  const initialLines = countClass(game.element("#board").innerHTML, "edge-line");
+  assert.equal(initialLines, 1);
+
+  game.element("#clearButton").click();
+  assert.equal(game.element("#modalBackdrop").hidden, false);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), initialLines);
+  game.element("#cancelClearButton").click();
+  assert.equal(game.element("#modalBackdrop").hidden, true);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), initialLines);
+
+  game.element("#clearButton").click();
+  game.element("#confirmClearButton").click();
+  assert.equal(game.element("#modalBackdrop").hidden, true);
+  assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 0);
+});
+
+test("clearing an empty board still asks for confirmation", () => {
+  const game = createGame();
+  game.element("#clearButton").click();
+  assert.equal(game.element("#modalBackdrop").hidden, false);
+  game.element("#cancelClearButton").click();
+  assert.equal(game.element("#modalBackdrop").hidden, true);
 });
 
 test("pointer release processes a final movement without a move event", () => {
@@ -228,6 +258,18 @@ test("hint does not reveal the stored solution when no basic deduction exists", 
   assert.match(game.element("#toast").textContent, /無法用數字或頂點/);
   assert.doesNotMatch(game.element("#board").innerHTML, /hint-good|hint-focus/);
   assert.equal(countClass(game.element("#board").innerHTML, "edge-line"), 0);
+});
+
+test("hint uses a verified unique solution when basic deductions stall", () => {
+  const game = createGame({ uniquePuzzle: true, noBasicHint: true });
+  game.element("#hintButton").click();
+  assert.match(game.element("#statusMessage").textContent, /依這題的唯一解驗證/);
+  assert.match(game.element("#board").innerHTML, /hint-good/);
+  assert.match(game.element("#hintButton").textContent, /幫我填入/);
+
+  game.element("#hintButton").click();
+  const expectedMark = game.puzzle.solution[0] ? "edge-line" : "cross-mark";
+  assert.equal(countClass(game.element("#board").innerHTML, expectedMark), 1);
 });
 
 function finishGame(game) {

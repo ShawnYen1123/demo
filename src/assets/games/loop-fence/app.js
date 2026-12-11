@@ -23,7 +23,6 @@
     tool: "line",
     assist: true,
     autoCrossEnabled: true,
-    vibrate: false,
     won: false,
     startedAtMs: null,
     startedAtIso: null,
@@ -49,21 +48,18 @@
       const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}");
       state.assist = saved.assist !== false;
       state.autoCrossEnabled = saved.autoCross !== false;
-      state.vibrate = saved.vibrate === true;
     } catch (error) {
       console.error("Unable to read Loop Fence options", error);
     }
     $("#assistToggle").checked = state.assist;
     $("#autoCrossToggle").checked = state.autoCrossEnabled;
-    $("#vibrateToggle").checked = state.vibrate;
   }
 
   function saveOptions() {
     try {
       localStorage.setItem(OPTIONS_KEY, JSON.stringify({
         assist: state.assist,
-        autoCross: state.autoCrossEnabled,
-        vibrate: state.vibrate
+        autoCross: state.autoCrossEnabled
       }));
     } catch (error) {
       showToast("設定已套用，但瀏覽器無法儲存設定。");
@@ -412,10 +408,6 @@
     return -1;
   }
 
-  function triggerVibration() {
-    if (state.vibrate && navigator.vibrate) navigator.vibrate(6);
-  }
-
   function applyGestureEdge(edge) {
     const gesture = state.gesture;
     if (edge < 0 || gesture.visited.has(edge)) return;
@@ -431,7 +423,6 @@
     gesture.changed = true;
     state.hintPending = null;
     startTimer();
-    triggerVibration();
     renderBoard();
   }
 
@@ -636,9 +627,25 @@
     if (state.undoStack.length > 80) state.undoStack.shift();
     state.edges.fill(0);
     state.hintPending = null;
-    triggerVibration();
     renderBoard();
     showToast("棋盤已清空，可使用復原返回。");
+  }
+
+  function confirmClearBoard() {
+    if (!state.puzzle || state.won) return;
+    openModal("確認清空棋盤", [
+      "<p>確定要清空目前棋盤上的所有線段與 × 標記嗎？</p>",
+      "<div class=\"modal-actions\">",
+      "<button id=\"cancelClearButton\" type=\"button\">取消</button>",
+      "<button id=\"confirmClearButton\" class=\"danger-button\" type=\"button\">確認清空</button>",
+      "</div>"
+    ].join(""));
+    $("#cancelClearButton").addEventListener("click", closeModal);
+    $("#confirmClearButton").addEventListener("click", () => {
+      closeModal();
+      clearBoard();
+    });
+    $("#cancelClearButton").focus();
   }
 
   function useHint() {
@@ -652,17 +659,40 @@
       state.hintPending = null;
       state.hintsUsed = (state.hintsUsed || 0) + 1;
       startTimer();
-      triggerVibration();
       renderBoard();
       showToast(`已套用 ${hint.targetEdges.length} 條提示標記，可使用復原返回。`);
       checkWin();
       return;
     }
 
-    const hint = engine.findLogicalHint(state.puzzle.geom, state.puzzle.clues, state.edges);
-    if (hint.kind === "none") {
-      showToast("目前無法用數字或頂點的基本規則推導下一步。");
-      return;
+    let hint = engine.findLogicalHint(state.puzzle.geom, state.puzzle.clues, state.edges);
+    if (hint.kind === "none" || hint.kind === "inconclusive") {
+      const { solution, uniqueNodes } = state.puzzle;
+      const hasVerifiedSolution = Number.isInteger(uniqueNodes) && uniqueNodes > 0 &&
+        solution && solution.length === state.edges.length;
+      if (hasVerifiedSolution) {
+        const contradictsSolution = state.edges.some((mark, edge) =>
+          mark !== 0 && (mark === 1) !== Boolean(solution[edge]));
+        if (contradictsSolution) {
+          hint = { kind: "conflict", source: null };
+        } else {
+          const edge = state.edges.findIndex(mark => mark === 0);
+          if (edge >= 0) {
+            const value = solution[edge] ? 1 : 2;
+            hint = {
+              kind: "hint",
+              source: "solution",
+              edge,
+              value,
+              targetEdges: [{ edge, value }]
+            };
+          }
+        }
+      }
+      if (hint.kind === "none") {
+        showToast("目前無法用數字或頂點的基本規則推導下一步。");
+        return;
+      }
     }
     if (hint.kind === "inconclusive") {
       showToast("目前無法在運算限制內確認盤面是否有解，請稍後再試。");
@@ -712,6 +742,10 @@
       } else {
         reason = `${location}沒有線且只剩 1 邊未決；不能畫線，否則會斷頭。`;
       }
+    } else if (hint.source === "solution") {
+      reason = hint.value === 1
+        ? "進階提示：依這題的唯一解驗證，這一段必須畫線。"
+        : "進階提示：依這題的唯一解驗證，這一段不屬於迴路，請標記 ×。";
     } else {
       reason = "目前畫線或 × 的組合無法形成符合所有線索的單一迴路。";
     }
@@ -739,8 +773,8 @@
       "<li>點擊邊線即可畫線；切換「打 ×」模式可標記排除線段。</li>",
       "<li>按住並拖曳可連續操作；桌面滑鼠右鍵直接標記 ×。</li>",
       "<li>每個格點只能有 0 或 2 條圍籬相連，最後必須形成單一迴路。</li>",
-      "<li>智慧提示先說明數字或頂點的推理；第二次標示位置，第三次套用，可用復原還原。若盤面衝突，請先修正。</li>",
-      "<li>目前提示支援數字與頂點基本規則；需要進階推理時，不會直接透露答案。</li>",
+      "<li>提示會先說明並標示位置，再按一次即可套用；可用復原還原。若盤面衝突，請先修正。</li>",
+      "<li>基本規則無法推導時，提示會以本題的唯一解驗證一條線段。</li>",
       "</ul>"
     ].join(""));
   }
@@ -780,7 +814,7 @@
     $("#crossTool").addEventListener("click", () => setTool("cross"));
     $("#undoButton").addEventListener("click", undo);
     $("#hintButton").addEventListener("click", useHint);
-    $("#clearButton").addEventListener("click", clearBoard);
+    $("#clearButton").addEventListener("click", confirmClearBoard);
     $("#newGameButton").addEventListener("click", () => generateNewGame(Number($("#difficulty").value)));
     $("#difficulty").addEventListener("change", event => generateNewGame(Number(event.target.value)));
     $("#assistToggle").addEventListener("change", event => {
@@ -792,10 +826,6 @@
       state.autoCrossEnabled = event.target.checked;
       saveOptions();
       renderBoard();
-    });
-    $("#vibrateToggle").addEventListener("change", event => {
-      state.vibrate = event.target.checked;
-      saveOptions();
     });
     $("#rulesButton").addEventListener("click", showRules);
     $("#statsButton").addEventListener("click", showStats);
@@ -837,7 +867,7 @@
       } else if (key === "h") {
         useHint();
       } else if (key === "r") {
-        clearBoard();
+        confirmClearBoard();
       } else if (key === "n") {
         generateNewGame(Number($("#difficulty").value));
       } else if (event.key === "Escape") {
