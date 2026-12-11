@@ -20,7 +20,16 @@
     const text = "😀\n".repeat(9000);
     const chapters = TxtTools.readingChapters(text);
     assert(chapters.length > 1 && chapters.map((chapter) => chapter.text).join("") === text, "fallback chunks");
+    assert(chapters.every((chapter, index) => chapter.title === `第 ${index + 1} 部分`), "fallback chunks are not actual chapters");
     assert(TxtTools.count("😀a") === 2, "Unicode count");
+  });
+
+  test("chapter count follows detected Chinese and Arabic chapter headings", () => {
+    const text = "序言\n第一章 開始\n內容\n第 2 章：繼續\n內容\n第３章 結束\n";
+    const chapters = TxtTools.detectChapters(text);
+    assert(chapters.length === 4, "expected preface and three explicit chapters");
+    assert(chapters.slice(1).map((chapter) => chapter.title).join("|") === "第一章 開始|第 2 章：繼續|第３章 結束", "chapter headings");
+    assert(chapters.map((chapter) => chapter.text).join("") === text, "chapter count changed source content");
   });
 
   test("chapter packing uses exact TXT and JSON sizes", () => {
