@@ -57,21 +57,20 @@
           <h2>輔助設定</h2>
           <label class="switch-row"><input id="assistToggle" type="checkbox" checked><span>錯誤提示</span></label>
           <label class="switch-row"><input id="autoCrossToggle" type="checkbox" checked><span>自動補 ×</span></label>
-          <label class="switch-row"><input id="vibrateToggle" type="checkbox"><span>觸覺回饋</span></label>
         </section>
         <section class="panel-section tool-section">
           <h2>操作模式</h2>
           <div class="tool-buttons" role="group" aria-label="操作模式">
             <button id="lineTool" class="tool-button selected" type="button" aria-pressed="true">✏️ 畫線</button>
             <button id="crossTool" class="tool-button" type="button" aria-pressed="false">✕ 打 ×</button>
+            <button id="undoButton" class="tool-button" type="button">↶ 復原</button>
+            <button id="hintButton" class="tool-button" type="button">💡 提示</button>
           </div>
           <p class="muted desktop-tip">滑鼠右鍵可直接打 ×。按住並拖曳可連續操作。</p>
         </section>
         <section class="panel-section action-section">
           <h2>棋局操作</h2>
           <div class="action-grid">
-            <button id="undoButton" type="button">↶ 復原</button>
-            <button id="hintButton" type="button">💡 提示</button>
             <button id="clearButton" type="button">清空</button>
             <button id="newGameButton" class="primary-button" type="button">新局</button>
           </div>

@@ -149,6 +149,8 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
 .modal-heading h2 { margin: 0; font-size: 1rem; }
 .modal-body { padding: 16px; color: var(--text-muted); font-size: .9rem; line-height: 1.7; }
 .modal-body ul { padding-left: 1.2rem; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; }
+.danger-button { border-color: var(--accent-error); background: color-mix(in srgb, var(--accent-error) 18%, var(--bg-control)); }
 .run-list { margin: 10px 0 0; padding: 0; list-style: none; }
 .run-list li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border-subtle); padding: 8px 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -183,11 +185,11 @@ select { border: 1px solid var(--border-subtle); border-radius: 9px; background:
   .switch-row { min-height: 36px; gap: 6px; padding: 5px 9px; font-size: .76rem; white-space: nowrap; }
   .switch-row input { width: 16px; height: 16px; margin: 0; }
   .tool-section { display: block; }
-  .tool-buttons { gap: 7px; }
-  .tool-button { min-height: 42px; padding: 7px; font-size: .84rem; }
+  .tool-buttons { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .tool-button { min-height: 42px; padding: 7px 1px; font-size: .68rem; }
   .desktop-tip { display: none; }
   .action-section { display: block; }
-  .action-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .action-grid button { min-height: 42px; padding: 7px 4px; font-size: .78rem; }
   .stats-grid { gap: 7px; }
   .stats-grid div { padding: 10px 3px; }
