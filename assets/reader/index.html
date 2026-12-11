@@ -84,6 +84,11 @@
       <section id="viewer" class="viewer" aria-label="書籍內容"></section>
       <section id="txtViewer" class="viewer txt-viewer hidden" aria-label="文字書籍內容" tabindex="0"></section>
     </div>
+    <nav class="mobile-chapter-navigation" aria-label="章節切換">
+      <button id="mobilePreviousButton" class="button button-secondary" type="button">上一章</button>
+      <span id="mobileChapterPosition" aria-live="polite"></span>
+      <button id="mobileNextButton" class="button button-secondary" type="button">下一章</button>
+    </nav>
   </main>
   <dialog id="preprocessDialog" class="preprocess-dialog" aria-labelledby="preprocessHeading">
     <div class="dialog-heading">

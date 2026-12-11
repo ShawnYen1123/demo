@@ -25,6 +25,9 @@ const elements = {
   readerBookTitle: document.getElementById("readerBookTitle"),
   previousButton: document.getElementById("previousButton"),
   nextButton: document.getElementById("nextButton"),
+  mobilePreviousButton: document.getElementById("mobilePreviousButton"),
+  mobileNextButton: document.getElementById("mobileNextButton"),
+  mobileChapterPosition: document.getElementById("mobileChapterPosition"),
   tocButton: document.getElementById("tocButton"),
   closeTocButton: document.getElementById("closeTocButton"),
   tocPanel: document.getElementById("tocPanel"),
@@ -45,7 +48,10 @@ const state = {
   currentBookId: null,
   currentFormat: null,
   txtChapters: [],
+  txtHasDetectedChapters: false,
   txtIndex: 0,
+  epubToc: [],
+  epubChapterIndex: -1,
   txtTimer: null,
   txtRendering: false,
   txtReady: false,
@@ -522,6 +528,13 @@ function buildToc(items, depth = 0) {
     button.type = "button";
     button.style.paddingLeft = `${10 + Math.min(depth, 8) * 14}px`;
     button.textContent = item.label || item.href || "未命名章節";
+    const spineItem = state.activeBook?.spine.get((item.href || "").split("#")[0]);
+    const tocEntry = {
+      href: item.href,
+      spineIndex: Number.isInteger(spineItem?.index) ? spineItem.index : null,
+      button
+    };
+    if (item.href) state.epubToc.push(tocEntry);
     button.addEventListener("click", async () => {
       try {
         await state.rendition.display(item.href);
@@ -538,9 +551,74 @@ function buildToc(items, depth = 0) {
   }
 }
 
+function updateMobileNavigation() {
+  const isMobile = window.matchMedia("(max-width: 760px)").matches;
+  const isTxt = state.currentFormat === "txt";
+  const hasEpubToc = state.epubToc.length > 0;
+  const index = isTxt ? state.txtIndex : state.epubChapterIndex;
+  const count = isTxt ? state.txtChapters.length : state.epubToc.length;
+  const canNavigate = isTxt || hasEpubToc;
+
+  elements.mobilePreviousButton.disabled = !canNavigate || index <= 0;
+  elements.mobileNextButton.disabled = !canNavigate || index < 0 || index >= count - 1;
+  elements.mobileChapterPosition.textContent = index >= 0 && count
+    ? (isTxt ? getTxtChapterPosition(index) : `第 ${index + 1} / ${count} 章`)
+    : isMobile && state.currentFormat === "epub" && !hasEpubToc ? "沒有章節目錄" : "";
+}
+
+function getTxtChapterPosition(index) {
+  if (!state.txtHasDetectedChapters) {
+    return `第 ${index + 1} / ${state.txtChapters.length} 部分`;
+  }
+  const chapterIndices = state.txtChapters
+    .map((chapter, chapterIndex) => chapter.title === "序 / 前言" ? -1 : chapterIndex)
+    .filter((chapterIndex) => chapterIndex >= 0);
+  if (state.txtChapters[index].title === "序 / 前言") {
+    return `序 / 前言 · 共 ${chapterIndices.length} 章`;
+  }
+  const chapterNumber = chapterIndices.indexOf(index) + 1;
+  return `第 ${chapterNumber} / ${chapterIndices.length} 章`;
+}
+
+function updateEpubCurrentChapter(location) {
+  if (!state.epubToc.length) {
+    state.epubChapterIndex = -1;
+    updateMobileNavigation();
+    return;
+  }
+  const href = location?.start?.href;
+  const locationIndex = location?.start?.index;
+  const normalizedHref = href ? href.split("#")[0] : "";
+  let index = state.epubToc.findIndex((entry) => entry.href?.split("#")[0] === normalizedHref);
+  if (index < 0 && Number.isInteger(locationIndex)) {
+    for (let candidate = 0; candidate < state.epubToc.length; candidate += 1) {
+      const spineIndex = state.epubToc[candidate].spineIndex;
+      if (Number.isInteger(spineIndex) && spineIndex <= locationIndex) index = candidate;
+    }
+  }
+  state.epubChapterIndex = index;
+  state.epubToc.forEach((entry, entryIndex) => {
+    entry.button.classList.toggle("active", entryIndex === index);
+    if (entryIndex === index) entry.button.setAttribute("aria-current", "location");
+    else entry.button.removeAttribute("aria-current");
+  });
+  updateMobileNavigation();
+}
+
 function setTocOpen(isOpen) {
   elements.tocPanel.classList.toggle("hidden", !isOpen);
   elements.tocButton.setAttribute("aria-expanded", String(isOpen));
+  if (!isOpen) {
+    elements.tocList.style.paddingBottom = "";
+    return;
+  }
+  requestAnimationFrame(() => {
+    const activeItem = elements.tocList.querySelector(".toc-item.active");
+    if (!activeItem) return;
+    elements.tocList.style.paddingBottom = "";
+    const isLastItem = activeItem === elements.tocList.querySelector(".toc-item:last-child");
+    activeItem.scrollIntoView({ block: isLastItem ? "nearest" : "center" });
+  });
 }
 
 function saveTxtProgress() {
@@ -592,7 +670,7 @@ function createTxtNavigation(index) {
   previous.disabled = index === 0;
   previous.addEventListener("click", () => renderTxtChapter(index - 1));
   const position = document.createElement("span");
-  position.textContent = `第 ${index + 1} / ${state.txtChapters.length} 章`;
+  position.textContent = getTxtChapterPosition(index);
   const next = document.createElement("button");
   next.type = "button";
   next.className = "button button-secondary";
@@ -618,6 +696,7 @@ async function renderTxtChapter(index, percent = 0) {
     if (itemIndex === index) item.setAttribute("aria-current", "true");
     else item.removeAttribute("aria-current");
   });
+  updateMobileNavigation();
   elements.txtViewer.replaceChildren(createTxtNavigation(index));
   elements.txtViewer.scrollTop = 0;
   const lines = state.txtChapters[index].text.split("\n");
@@ -657,7 +736,9 @@ async function openTxtBook(record, generation) {
   if (record.fileName.toLowerCase().endsWith(".json")) {
     text = TxtTools.parseBookJson(text).content;
   }
-  state.txtChapters = TxtTools.readingChapters(TxtTools.normalize(text));
+  const normalizedText = TxtTools.normalize(text);
+  state.txtHasDetectedChapters = TxtTools.detectChapters(normalizedText).length > 0;
+  state.txtChapters = TxtTools.readingChapters(normalizedText);
   buildTxtToc();
   let progress = null;
   try {
@@ -707,6 +788,9 @@ async function openBook(id) {
     elements.nextButton.setAttribute("aria-label", isTxt ? "下一章" : "下一頁");
     elements.previousButton.disabled = false;
     elements.nextButton.disabled = false;
+    state.epubToc = [];
+    state.epubChapterIndex = -1;
+    updateMobileNavigation();
     if (isTxt) {
       await openTxtBook(record, generation);
       if (generation !== state.openGeneration) return;
@@ -726,12 +810,13 @@ async function openBook(id) {
     state.rendition = book.renderTo("viewer", {
       width: "100%",
       height: "100%",
-      flow: "paginated"
+      flow: window.matchMedia("(max-width: 760px)").matches ? "scrolled-doc" : "paginated"
     });
     registerReaderThemes(state.rendition);
     applyReaderSettings();
 
     state.rendition.on("relocated", (location) => {
+      updateEpubCurrentChapter(location);
       const cfi = location?.start?.cfi;
       if (!cfi) {
         return;
@@ -747,6 +832,7 @@ async function openBook(id) {
     const navigation = await book.loaded.navigation;
     if (generation !== state.openGeneration) return;
     elements.tocList.replaceChildren();
+    state.epubToc = [];
     if (Array.isArray(navigation.toc) && navigation.toc.length > 0) {
       buildToc(navigation.toc);
     } else {
@@ -765,6 +851,7 @@ async function openBook(id) {
     }
     await state.rendition.display(savedCfi && savedCfi.startsWith("epubcfi(") ? savedCfi : undefined);
     if (generation !== state.openGeneration) return;
+    updateEpubCurrentChapter(state.rendition.currentLocation());
     if (elements.readerStatus.dataset.kind !== "error") {
       setStatus(elements.readerStatus, "");
     }
@@ -789,7 +876,10 @@ async function releaseActiveBook() {
   state.txtRendering = false;
   state.txtReady = false;
   state.txtChapters = [];
+  state.txtHasDetectedChapters = false;
   state.txtIndex = 0;
+  state.epubToc = [];
+  state.epubChapterIndex = -1;
   const book = state.activeBook;
   state.activeBook = null;
   state.rendition = null;
@@ -842,6 +932,17 @@ function changePage(direction) {
     return;
   }
 
+  if (window.matchMedia("(max-width: 760px)").matches && state.epubToc.length) {
+    const nextIndex = state.epubChapterIndex + (direction === "next" ? 1 : -1);
+    const entry = state.epubToc[nextIndex];
+    if (!entry) return;
+    Promise.resolve(state.rendition.display(entry.href)).catch((error) => {
+      console.error("切換 EPUB 章節失敗。", error);
+      setStatus(elements.readerStatus, "切換章節失敗，請稍後再試。", "error");
+    });
+    return;
+  }
+
   const pageChange = direction === "next"
     ? state.rendition.next()
     : state.rendition.prev();
@@ -880,6 +981,8 @@ async function initialize() {
   elements.backButton.addEventListener("click", returnToBookshelf);
   elements.previousButton.addEventListener("click", () => changePage("previous"));
   elements.nextButton.addEventListener("click", () => changePage("next"));
+  elements.mobilePreviousButton.addEventListener("click", () => changePage("previous"));
+  elements.mobileNextButton.addEventListener("click", () => changePage("next"));
   elements.tocButton.addEventListener("click", () => {
     setTocOpen(elements.tocPanel.classList.contains("hidden"));
   });
@@ -893,6 +996,7 @@ async function initialize() {
   });
   elements.themeButton.addEventListener("click", toggleTheme);
   elements.txtViewer.addEventListener("scroll", scheduleTxtProgress);
+  window.addEventListener("resize", updateMobileNavigation);
   document.addEventListener("keydown", handleKeyboardNavigation);
   window.addEventListener("pagehide", saveTxtProgress);
   initializePreprocessor();
