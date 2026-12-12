@@ -381,14 +381,14 @@
     const SETTINGS_KEY="etl_settings", STATS_KEY="etl_stats";
     const SHOW_APPEARANCE_PICKER=false;
     const defaults={difficulty:"standard",maxAttempts:8,strictMode:false,colorblind:false,showSymbols:false,keyboardHints:true,appearance:"default"};
-    const createAttemptStats=()=>({played:0,wins:0,dist:{}});
+    const createAttemptStats=()=>({played:0,wins:0,dist:{},bestTimeSeconds:null});
     const createModeStats=()=>({played:0,wins:0,dist:{},byAttempts:{"6":createAttemptStats(),"8":createAttemptStats(),unlimited:createAttemptStats()}});
     const createDifficultyStats=()=>({
       basic:{byMode:{show:createModeStats(),strict:createModeStats()}},
       standard:{byMode:{show:createModeStats(),strict:createModeStats()}},
       hard:{byMode:{show:createModeStats(),strict:createModeStats()}}
     });
-    const statsDefault={schemaVersion:3,played:0,wins:0,streak:0,maxStreak:0,dist:{},byDifficulty:createDifficultyStats()};
+    const statsDefault={schemaVersion:4,played:0,wins:0,streak:0,maxStreak:0,dist:{},byDifficulty:createDifficultyStats()};
     const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
     function readJson(key,fallback){
       try{
@@ -397,7 +397,7 @@
         return{...fallback};
       }catch(e){return{...fallback}}
     }
-    function saveJson(key,obj){try{localStorage.setItem(key,JSON.stringify(obj))}catch(e){}} 
+    function saveJson(key,obj){try{localStorage.setItem(key,JSON.stringify(obj));return true}catch(e){console.error("Unable to save game data",e);return false}}
     function normalizeStats(value){
       const result={...statsDefault,...value};
       const stored=value.byDifficulty||{};
@@ -410,12 +410,13 @@
           const byAttempts={};
           for(const limit of ["6","8","unlimited"]){
             const attemptStats=storedAttempts[limit]||{};
-            byAttempts[limit]={...createAttemptStats(),...attemptStats,dist:{...(attemptStats.dist||{})}};
+            const bestTimeSeconds=Number.isSafeInteger(attemptStats.bestTimeSeconds)&&attemptStats.bestTimeSeconds>=0?attemptStats.bestTimeSeconds:null;
+            byAttempts[limit]={...createAttemptStats(),...attemptStats,dist:{...(attemptStats.dist||{})},bestTimeSeconds};
           }
           result.byDifficulty[difficulty].byMode[mode]={...createModeStats(),...bucket,dist:{...(bucket.dist||{})},byAttempts};
         }
       }
-      result.schemaVersion=3;
+      result.schemaVersion=4;
       result.dist=result.dist&&typeof result.dist==="object"?result.dist:{};
       return result;
     }
@@ -607,6 +608,14 @@
       return res;
     }
     function formatTime(s){const m=Math.floor(s/60).toString().padStart(2,"0"),sec=(s%60).toString().padStart(2,"0");return `${m}:${sec}`}
+    function bestRounds(dist){
+      let best=null;
+      for(const [key,count] of Object.entries(dist)){
+        const rounds=Number(key);
+        if(Number.isSafeInteger(rounds)&&rounds>0&&Number.isFinite(count)&&count>0&&(best===null||rounds<best))best=rounds;
+      }
+      return best;
+    }
     function startTimer(){if(state.running||state.ended)return;state.running=true;state.timerId=setInterval(()=>{state.elapsed++;$("#timer").textContent=formatTime(state.elapsed)},1000)}
     function stopTimer(){state.running=false;if(state.timerId)clearInterval(state.timerId);state.timerId=null}
     function toast(msg){const el=$("#toast");el.textContent=msg;el.className="toast";void el.offsetWidth;el.classList.add("show");clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.remove("show"),2200)}
@@ -732,10 +741,18 @@
       stats.played++;if(won){stats.wins++;stats.streak++;stats.maxStreak=Math.max(stats.maxStreak,stats.streak);const n=String(state.history.length);stats.dist[n]=(stats.dist[n]||0)+1}else stats.streak=0;
       const modeStats=stats.byDifficulty[state.statsContext.difficulty].byMode[state.statsContext.mode];
       const attemptStats=modeStats.byAttempts[state.statsContext.attempts]||(modeStats.byAttempts[state.statsContext.attempts]=createAttemptStats());
+      const newBestTime=won&&(attemptStats.bestTimeSeconds===null||state.elapsed<attemptStats.bestTimeSeconds);
+      const previousBestRounds=bestRounds(attemptStats.dist);
+      const newBestRounds=won&&(previousBestRounds===null||state.history.length<previousBestRounds);
       modeStats.played++;
       attemptStats.played++;
       if(won){modeStats.wins++;attemptStats.wins++;const n=String(state.history.length);modeStats.dist[n]=(modeStats.dist[n]||0)+1;attemptStats.dist[n]=(attemptStats.dist[n]||0)+1}
-      saveJson(STATS_KEY,stats);
+      if(newBestTime)attemptStats.bestTimeSeconds=state.elapsed;
+      if(!saveJson(STATS_KEY,stats))toast("儲存戰績失敗，請檢查瀏覽器儲存空間");
+      else{
+        if(newBestTime)$("#endTitle").textContent+=" 🏆 最快時間新紀錄！";
+        if(newBestRounds)$("#endTitle").textContent+=" 🏆 最少回合新紀錄！";
+      }
       const accountId=window.ArcadeAccountStore.getActiveAccountId() || window.ArcadeAccountStore.LOCAL_ACCOUNT_ID;
       window.ArcadeGameStore.saveGameRecord(accountId,"equation-traffic-light",{
         stats,
@@ -806,7 +823,9 @@
           const bucket=modeStats.byAttempts[limit]||createAttemptStats();
           const rate=bucket.played?Math.round(bucket.wins/bucket.played*100):0;
           const selected=statsCombinationFilter?.mode===mode&&statsCombinationFilter.attempts===limit;
-          return`<button type="button" class="stats-attempt-cell${selected?" selected":""}" data-stats-mode="${mode}" data-stats-attempts="${limit}" aria-pressed="${selected}"><span>${attemptLabel}</span><b>${bucket.wins} 勝 / ${bucket.played} 局</b><span>勝率 ${rate}%</span></button>`;
+          const bestTime=bucket.bestTimeSeconds===null?"--:--":formatTime(bucket.bestTimeSeconds);
+          const fewestRounds=bestRounds(bucket.dist);
+          return`<button type="button" class="stats-attempt-cell${selected?" selected":""}" data-stats-mode="${mode}" data-stats-attempts="${limit}" aria-pressed="${selected}"><span>${attemptLabel}</span><b>${bucket.wins} 勝 / ${bucket.played} 局</b><span>勝率 ${rate}%</span><span>最快 ${bestTime}</span><span>最少 ${fewestRounds===null?"--":fewestRounds} 回合</span></button>`;
         }).join("");
         return`<div class="stats-mode-group"><div class="stats-mode-title">${modeLabel}</div><div class="stats-attempt-grid">${attempts}</div></div>`;
       }).join("");
