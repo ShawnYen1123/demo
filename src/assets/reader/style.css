@@ -339,6 +339,10 @@ p {
   gap: 7px;
 }
 
+.reader-controls-toggle {
+  display: none;
+}
+
 .control-divider {
   width: 1px;
   height: 26px;
@@ -557,26 +561,67 @@ p {
   }
 
   .reader-view {
-    min-height: 100vh;
-    padding: 10px 10px calc(88px + env(safe-area-inset-bottom));
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    flex-direction: column;
+    padding: 8px 8px calc(72px + env(safe-area-inset-bottom));
+    touch-action: manipulation;
   }
 
   .reader-toolbar {
-    align-items: flex-start;
-    flex-wrap: wrap;
+    position: relative;
+    z-index: 4;
+    flex-shrink: 0;
+    min-height: 42px;
+    align-items: center;
     gap: 8px;
+    flex-wrap: nowrap;
+    margin-bottom: 10px;
   }
 
   .reader-book-title {
-    order: 1;
-    flex-basis: calc(100% - 105px);
-    align-self: center;
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #backButton {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .reader-status:empty {
+    display: none;
   }
 
   .reader-controls {
-    order: 2;
-    width: 100%;
+    position: absolute;
+    z-index: 4;
+    top: calc(100% + 6px);
+    right: 0;
+    display: none;
+    width: min(100%, 360px);
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
     justify-content: flex-start;
+  }
+
+  .reader-controls.is-open {
+    display: flex;
+  }
+
+  .reader-controls-toggle {
+    display: block;
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 7px 10px;
+    font-size: 0.86rem;
   }
 
   .reader-controls .button {
@@ -591,21 +636,20 @@ p {
   }
 
   .reader-layout {
-    min-height: calc(100vh - 250px);
-    min-height: calc(100dvh - 250px);
+    min-height: 0;
+    flex: 1;
   }
 
   .viewer {
-    min-height: calc(100vh - 252px);
-    min-height: calc(100dvh - 252px);
-    height: calc(100vh - 252px);
-    height: calc(100dvh - 252px);
-    padding: 4px;
+    height: 100%;
+    min-height: 0;
+    padding: 2px;
   }
 
   .txt-viewer {
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 12px;
   }
 
   .viewer:not(.txt-viewer) {

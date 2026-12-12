@@ -52,7 +52,7 @@
     <header class="reader-toolbar">
       <button id="backButton" class="button button-secondary" type="button">← 書櫃</button>
       <h1 id="readerBookTitle" class="reader-book-title"></h1>
-      <div class="reader-controls">
+      <div id="readerControls" class="reader-controls">
         <button id="tocButton" class="button button-secondary" type="button" aria-expanded="false" aria-controls="tocPanel">目錄</button>
         <button id="previousButton" class="button button-secondary" type="button" aria-label="上一頁">上一頁</button>
         <button id="nextButton" class="button button-secondary" type="button" aria-label="下一頁">下一頁</button>
@@ -69,6 +69,7 @@
         </select>
         <button id="themeButton" class="button button-secondary" type="button" aria-label="目前為淺色模式，切換至深色模式">切換深色</button>
       </div>
+      <button id="readerControlsToggle" class="button button-secondary reader-controls-toggle" type="button" aria-expanded="false" aria-controls="readerControls">設定</button>
     </header>
 
     <p id="readerStatus" class="reader-status" role="status" aria-live="polite"></p>
