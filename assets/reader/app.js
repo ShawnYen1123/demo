@@ -23,6 +23,8 @@ const elements = {
   emptyState: document.getElementById("emptyState"),
   backButton: document.getElementById("backButton"),
   readerBookTitle: document.getElementById("readerBookTitle"),
+  readerControls: document.getElementById("readerControls"),
+  readerControlsToggle: document.getElementById("readerControlsToggle"),
   previousButton: document.getElementById("previousButton"),
   nextButton: document.getElementById("nextButton"),
   mobilePreviousButton: document.getElementById("mobilePreviousButton"),
@@ -551,6 +553,11 @@ function buildToc(items, depth = 0) {
   }
 }
 
+function setReaderControlsOpen(isOpen) {
+  elements.readerControls.classList.toggle("is-open", isOpen);
+  elements.readerControlsToggle.setAttribute("aria-expanded", String(isOpen));
+}
+
 function updateMobileNavigation() {
   const isMobile = window.matchMedia("(max-width: 760px)").matches;
   const isTxt = state.currentFormat === "txt";
@@ -956,6 +963,11 @@ function handleKeyboardNavigation(event) {
   if (!state.currentFormat || elements.readerView.classList.contains("hidden")) {
     return;
   }
+  if (event.key === "Escape" && elements.readerControls.classList.contains("is-open")) {
+    setReaderControlsOpen(false);
+    elements.readerControlsToggle.focus();
+    return;
+  }
   if (event.target instanceof HTMLElement
       && (event.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(event.target.tagName))) {
     return;
@@ -979,6 +991,16 @@ async function initialize() {
     }
   });
   elements.backButton.addEventListener("click", returnToBookshelf);
+  elements.readerControlsToggle.addEventListener("click", () => {
+    setReaderControlsOpen(!elements.readerControls.classList.contains("is-open"));
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Node
+        && !elements.readerControls.contains(event.target)
+        && event.target !== elements.readerControlsToggle) {
+      setReaderControlsOpen(false);
+    }
+  });
   elements.previousButton.addEventListener("click", () => changePage("previous"));
   elements.nextButton.addEventListener("click", () => changePage("next"));
   elements.mobilePreviousButton.addEventListener("click", () => changePage("previous"));
