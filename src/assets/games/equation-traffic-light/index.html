@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#0b0e14">
   <title>方程式訊號燈｜單人版</title>
+  <link rel="stylesheet" href="../sharedjs/account-ui.css">
   <style>
     :root {
       --bg:#0b0e14; --surface:#151a24; --surface-2:#1e2533; --border:#2c3548;
@@ -286,6 +287,7 @@
         <div class="subtitle">單人解謎模式</div>
       </div>
       <div class="header-actions">
+        <button class="icon-btn arcade-account-button" type="button" aria-label="帳號與同步設定">訪客</button>
         <button class="icon-btn" id="colorBtn" title="切換色弱高對比藍橘配色"><span class="color-icon" aria-hidden="true">🎨</span><span class="color-label">配色</span></button>
         <button class="icon-btn" id="themeBtn" title="選擇外觀主題" aria-label="選擇外觀主題" hidden><span class="theme-icon" aria-hidden="true">🎄</span><span class="theme-label">主題</span></button>
         <button class="icon-btn" id="rulesBtn" title="規則說明">？</button>
@@ -372,13 +374,18 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../sharedjs/supabase-config.js"></script>
   <script src="../sharedjs/account-store.js"></script>
+  <script src="../sharedjs/auth-store.js"></script>
+  <script src="../sharedjs/account-ui.js"></script>
   <script src="../sharedjs/game-store.js"></script>
   <script src="../sharedjs/achievements.js"></script>
   <script>
   (() => {
     "use strict";
     const SETTINGS_KEY="etl_settings", STATS_KEY="etl_stats";
+    const ACCOUNT_STATS_KEY="etl_stats_by_account_v1";
     const SHOW_APPEARANCE_PICKER=false;
     const defaults={difficulty:"standard",maxAttempts:8,strictMode:false,colorblind:false,showSymbols:false,keyboardHints:true,appearance:"default"};
     const createAttemptStats=()=>({played:0,wins:0,dist:{},bestTimeSeconds:null});
@@ -398,6 +405,28 @@
       }catch(e){return{...fallback}}
     }
     function saveJson(key,obj){try{localStorage.setItem(key,JSON.stringify(obj));return true}catch(e){console.error("Unable to save game data",e);return false}}
+    function currentAccountId(){return window.ArcadeAccountStore.getActiveAccountId()||window.ArcadeAccountStore.LOCAL_ACCOUNT_ID}
+    function readAccountStats(accountId){
+      try{
+        const store=JSON.parse(localStorage.getItem(ACCOUNT_STATS_KEY)||"null");
+        if(store&&store.accounts&&store.accounts[accountId]&&store.accounts[accountId].stats)return store.accounts[accountId].stats;
+        if(accountId===window.ArcadeAccountStore.LOCAL_ACCOUNT_ID){
+          const legacy=JSON.parse(localStorage.getItem(STATS_KEY)||"null");
+          if(legacy)return legacy;
+        }
+      }catch(e){console.error("Unable to read account game statistics",e)}
+      return statsDefault;
+    }
+    function saveAccountStats(value){
+      try{
+        const store=JSON.parse(localStorage.getItem(ACCOUNT_STATS_KEY)||"null")||{schemaVersion:1,accounts:{}};
+        store.accounts=store.accounts||{};
+        store.accounts[currentAccountId()]={stats:value,updatedAt:new Date().toISOString()};
+        localStorage.setItem(ACCOUNT_STATS_KEY,JSON.stringify(store));
+        if(window.ArcadeAuth)window.ArcadeAuth.syncCurrentAccountData().catch(error=>window.ArcadeAuth.reportSyncError(error));
+        return true;
+      }catch(e){console.error("Unable to save account game statistics",e);return false}
+    }
     function normalizeStats(value){
       const result={...statsDefault,...value};
       const stored=value.byDifficulty||{};
@@ -420,7 +449,9 @@
       result.dist=result.dist&&typeof result.dist==="object"?result.dist:{};
       return result;
     }
-    let settings=readJson(SETTINGS_KEY,defaults), stats=normalizeStats(readJson(STATS_KEY,statsDefault));
+    let settings=readJson(SETTINGS_KEY,defaults), stats=normalizeStats(readAccountStats(currentAccountId()));
+    window.addEventListener("arcade-auth-state",()=>{stats=normalizeStats(readAccountStats(currentAccountId()))});
+    window.addEventListener("arcade-account-data-updated",()=>{stats=normalizeStats(readAccountStats(currentAccountId()))});
     let statsDifficultyFilter=["basic","standard","hard"].includes(settings.difficulty)?settings.difficulty:"standard";
     let statsCombinationFilter=null;
     const state={target:"",history:[],cursor:0,current:new Array(9).fill(""),ended:false,won:false,revealing:false,revealTimerId:null,timerId:null,elapsed:0,running:false,rows:[],statsContext:{difficulty:"standard",mode:"show",attempts:"8"}};
@@ -748,7 +779,7 @@
       attemptStats.played++;
       if(won){modeStats.wins++;attemptStats.wins++;const n=String(state.history.length);modeStats.dist[n]=(modeStats.dist[n]||0)+1;attemptStats.dist[n]=(attemptStats.dist[n]||0)+1}
       if(newBestTime)attemptStats.bestTimeSeconds=state.elapsed;
-      if(!saveJson(STATS_KEY,stats))toast("儲存戰績失敗，請檢查瀏覽器儲存空間");
+      if(!saveAccountStats(stats))toast("儲存戰績失敗，請檢查瀏覽器儲存空間");
       else{
         if(newBestTime)$("#endTitle").textContent+=" 🏆 最快時間新紀錄！";
         if(newBestRounds)$("#endTitle").textContent+=" 🏆 最少回合新紀錄！";
@@ -910,6 +941,8 @@
     $("#keyboard").addEventListener("click",e=>{const key=e.target.closest("[data-key]");if(!key)return;const k=key.dataset.key;if(k==="back")backspace();else if(k==="submit")submit();else inputKey(k)});
     $("#autofillBtn").onclick=autofillConfirmed;
     document.addEventListener("keydown",e=>{
+      if(document.querySelector(".arcade-account-dialog[open]")||
+        (e.target.closest&&e.target.closest("input,textarea,select,button,[contenteditable='true']")))return;
       if($(".modal-backdrop.open")){if(e.key==="Escape")closeModals();return}
       if(e.ctrlKey||e.metaKey||e.altKey)return;
       if(/^[0-9]$/.test(e.key)||"+-^=".includes(e.key)){e.preventDefault();inputKey(e.key)}

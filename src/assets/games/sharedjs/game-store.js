@@ -38,6 +38,10 @@ function saveGameRecord(accountId, gameId, data) {
   };
 
   writeStore(store);
+  if (window.ArcadeAuth) {
+    window.ArcadeAuth.syncCurrentAccountData()
+      .catch(error => window.ArcadeAuth.reportSyncError(error));
+  }
   return store.records[accountId][gameId];
 }
 

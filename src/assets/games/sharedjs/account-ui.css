@@ -1,0 +1,133 @@
+.arcade-account-button {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 38px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.arcade-account-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid #94a3b8;
+  border-radius: 14px;
+  padding: 20px;
+  color: #172033;
+  background: #fff;
+  box-shadow: 0 20px 60px #0005;
+  font: 500 15px/1.45 system-ui, sans-serif;
+}
+
+.arcade-account-dialog::backdrop {
+  background: #10182799;
+}
+
+.arcade-account-dialog[open] {
+  margin: auto;
+}
+
+.arcade-account-heading,
+.arcade-account-tabs,
+.arcade-account-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.arcade-account-heading h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.arcade-account-close,
+.arcade-account-tabs button,
+.arcade-account-session button,
+.arcade-account-submit {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #172033;
+  font: inherit;
+  cursor: pointer;
+}
+
+.arcade-account-close {
+  min-width: 38px;
+  font-size: 1.3rem;
+}
+
+.arcade-account-description {
+  color: #475569;
+  font-size: .9rem;
+}
+
+.arcade-account-tabs {
+  justify-content: flex-start;
+  margin: 12px 0;
+}
+
+.arcade-account-form {
+  display: grid;
+  gap: 12px;
+}
+
+.arcade-account-form label {
+  display: grid;
+  gap: 5px;
+  color: #334155;
+}
+
+.arcade-account-form input {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #172033;
+  background: #fff;
+  font: inherit;
+}
+
+.arcade-account-submit {
+  background: #0f766e;
+  color: #fff;
+}
+
+.arcade-account-message {
+  min-height: 1.4em;
+  color: #0f766e;
+  font-size: .88rem;
+}
+
+.arcade-account-message.is-error {
+  color: #b91c1c;
+}
+
+.arcade-account-session {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.arcade-account-session[hidden],
+.arcade-account-form[hidden],
+.arcade-account-tabs[hidden],
+.arcade-register-only[hidden] {
+  display: none;
+}
+
+@media (max-width: 420px) {
+  .arcade-account-dialog {
+    padding: 16px;
+  }
+}
