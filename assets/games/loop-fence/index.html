@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0b0e14">
   <title>數迴 Loop Fence</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../sharedjs/account-ui.css">
 </head>
 <body>
   <main class="app-shell">
@@ -16,6 +17,7 @@
         <p>連成唯一的封閉圍籬</p>
       </div>
       <div class="header-controls">
+        <button class="arcade-account-button" type="button" aria-label="帳號與同步設定">訪客</button>
         <label class="sr-only" for="difficulty">棋盤大小</label>
         <select id="difficulty" aria-label="棋盤大小">
           <option value="5">5×5</option>
@@ -82,7 +84,7 @@
             <div><strong id="bestStat">—</strong><span>最佳時間</span></div>
             <div><strong id="averageStat">—</strong><span>平均時間</span></div>
           </div>
-          <p class="muted stats-note">戰績依目前本機帳號保存。</p>
+          <p class="muted stats-note" id="accountStorageNote">戰績保存在此瀏覽器。</p>
         </section>
         <p class="keyboard-tip">快捷鍵：<kbd>Space</kbd> 模式・<kbd>Z</kbd> 復原・<kbd>H</kbd> 提示・<kbd>R</kbd> 清空・<kbd>N</kbd> 新局・<kbd>Esc</kbd> 關閉</p>
       </aside>
@@ -100,7 +102,11 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../sharedjs/supabase-config.js"></script>
   <script src="../sharedjs/account-store.js"></script>
+  <script src="../sharedjs/auth-store.js"></script>
+  <script src="../sharedjs/account-ui.js"></script>
   <script src="../sharedjs/game-store.js"></script>
   <script src="./engine.js"></script>
   <script src="./theme-manager.js"></script>

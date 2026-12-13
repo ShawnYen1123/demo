@@ -54,6 +54,10 @@ function unlockAchievement(accountId, achievementId) {
       unlockedAt: new Date().toISOString()
     };
     writeUnlocked(store);
+    if (window.ArcadeAuth) {
+      window.ArcadeAuth.syncCurrentAccountData()
+        .catch(error => window.ArcadeAuth.reportSyncError(error));
+    }
     return true;
   }
 
