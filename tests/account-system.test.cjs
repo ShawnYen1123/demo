@@ -135,7 +135,7 @@ test("normalizes valid account IDs and rejects invalid IDs", async () => {
   const environment = createAccountEnvironment();
   await environment.ready();
   assert.equal(environment.auth.normalizeAccountId(" Player_01 "), "player_01");
-  assert.equal(environment.auth.toVirtualEmail("Player_01"), "player_01@loopgame.local");
+  assert.equal(environment.auth.toVirtualEmail("Player_01"), "player_01@shawngame.local");
   assert.throws(() => environment.auth.normalizeAccountId("ab"), /3 至 20/);
   assert.throws(() => environment.auth.normalizeAccountId("name@example.com"), /3 至 20/);
 });

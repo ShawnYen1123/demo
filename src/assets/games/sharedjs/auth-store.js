@@ -32,7 +32,7 @@ window.ArcadeAuth = (() => {
   }
 
   function toVirtualEmail(accountId) {
-    return normalizeAccountId(accountId) + "@loopgame.local";
+    return normalizeAccountId(accountId) + "@shawngame.local";
   }
 
   function notify() {
