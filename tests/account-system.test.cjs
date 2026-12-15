@@ -140,6 +140,14 @@ test("normalizes valid account IDs and rejects invalid IDs", async () => {
   assert.throws(() => environment.auth.normalizeAccountId("name@example.com"), /3 至 20/);
 });
 
+test("registration requires a password of at least six characters", async () => {
+  const environment = createAccountEnvironment();
+  await environment.ready();
+  await assert.rejects(environment.auth.register("Player_01", "12345", "玩家"), /密碼至少需要 6 個字元/);
+  const user = await environment.auth.register("Player_01", "123456", "玩家");
+  assert.equal(user.id, "test-user-id");
+});
+
 test("registration transfers guest data only after the cloud upsert succeeds", async () => {
   const environment = createAccountEnvironment();
   await environment.ready();
