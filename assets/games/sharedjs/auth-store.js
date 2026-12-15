@@ -472,8 +472,8 @@ window.ArcadeAuth = (() => {
     if (!trimmedUsername || trimmedUsername.length > USERNAME_MAX_LENGTH) {
       throw new Error("暱稱需為 1 至 40 個字元。");
     }
-    if (typeof password !== "string" || password.length < 8) {
-      throw new Error("密碼至少需要 8 個字元。");
+    if (typeof password !== "string" || password.length < 6) {
+      throw new Error("密碼至少需要 6 個字元。");
     }
 
     const { data, error } = await requireClient().auth.signUp({

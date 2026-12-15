@@ -31,7 +31,7 @@
     <form class="arcade-account-form">
       <label>帳號 ID<input name="accountId" autocomplete="username" minlength="3" maxlength="20" required></label>
       <label class="arcade-register-only" hidden>顯示暱稱<input name="username" maxlength="40" autocomplete="nickname"></label>
-      <label>密碼<input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+      <label>密碼<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>
       <button class="arcade-account-submit" type="submit">登入</button>
     </form>
     <p class="arcade-account-message" role="status" aria-live="polite"></p>
